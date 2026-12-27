@@ -12,7 +12,7 @@ import threading
 
 from fastapi import FastAPI, Request, Response, UploadFile, File, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field, ConfigDict
@@ -636,8 +636,21 @@ def create_app(config=None, start_bot=False):
 
     @app.get('/')
     @app.get('/manager/')
-    def index():
-        return FileResponse(ROOT / 'manager/index.html', headers={'Cache-Control': 'no-store'})
+    @app.get('/receptionist/')
+    def index(request: Request):
+        # Resolve the landing page before the browser fetches either workspace.
+        # API authorization still checks every request in local_session.
+        headers = {'Cache-Control': 'no-store'}
+        with session_lock:
+            session = sessions.get(request.cookies.get('salon_session'))
+        desk = request.url.path == '/receptionist/'
+        if not session or session['expires'] < time.time() or not accounts.session_valid(
+            session.get('role'), session.get('version')
+        ):
+            return RedirectResponse('/signin?role=receptionist' if desk else '/signin', headers=headers)
+        if desk != (session['role'] == 'receptionist'):
+            return RedirectResponse('/' if desk else '/receptionist/', headers=headers)
+        return FileResponse(ROOT / session['role'] / 'index.html', headers=headers)
 
     def make_static_route(path, content_type):
         def static_file():
@@ -650,7 +663,6 @@ def create_app(config=None, start_bot=False):
     for filename, media in [('brief.js', 'application/javascript'), ('brief-ui.js', 'application/javascript'), ('brief.css', 'text/css')]:
         app.add_api_route('/' + filename, make_static_route(ROOT / 'dashboard' / filename, media), methods=['GET'], include_in_schema=False)
     app.add_api_route('/signin', make_static_route(ROOT / 'manager/signin.html', 'text/html'), methods=['GET'], include_in_schema=False)
-    app.add_api_route('/receptionist/', make_static_route(ROOT / 'receptionist/index.html', 'text/html'), methods=['GET'], include_in_schema=False)
     for filename, media in [('script.js', 'application/javascript'), ('style.css', 'text/css')]:
         app.add_api_route('/receptionist/' + filename, make_static_route(ROOT / 'receptionist' / filename, media), methods=['GET'], include_in_schema=False)
     app.mount('/assets', StaticFiles(directory=ROOT / 'manager/assets', check_dir=False), name='assets')

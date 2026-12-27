@@ -143,6 +143,7 @@
     finally {controls.forEach(([c,disabled])=>c.disabled=disabled);form.removeAttribute('aria-busy');busy=false;$("depositClose").disabled=false;}
   }
   window.SalonDeposits={refresh};
-  window.addEventListener('salon-ready',()=>{if(window.Salon?.state.view==='deposits')refresh();});
-  window.addEventListener('hashchange',()=>{if(location.hash==='#deposits')refresh();});
+  // Both workspace routers refresh on navigation and bootstrap. Only catch
+  // up if this deferred script arrived after the current view was selected.
+  if (window.Salon?.state.ready && window.Salon.state.view === 'deposits') refresh();
 })();

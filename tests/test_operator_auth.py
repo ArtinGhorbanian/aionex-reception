@@ -46,6 +46,29 @@ class OperatorAuthTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return client, {'X-CSRF-Token': response.json()['csrf_token']}, headers
 
+    def test_workspace_routes_before_fetching_private_scripts(self):
+        def redirect(client, path, target):
+            result = client.get(path, follow_redirects=False)
+            self.assertEqual(result.status_code, 307)
+            self.assertEqual(result.headers['location'], target)
+            self.assertEqual(result.headers['cache-control'], 'no-store')
+            self.assertNotIn('deposits.js', result.text)
+
+        for path in ('/', '/manager/'):
+            redirect(self.client, path, '/signin')
+        redirect(self.client, '/receptionist/', '/signin?role=receptionist')
+        self.assertIn('signinForm', self.client.get('/').text)
+        guest, _, _ = self.receptionist()
+        for path in ('/', '/manager/'):
+            response = self.client.get(path, follow_redirects=False)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('deposits.js', response.text)
+            redirect(guest, path, '/receptionist/')
+        redirect(self.client, '/receptionist/', '/')
+        self.assertIn('/receptionist/script.js', guest.get('/receptionist/').text)
+        self.accounts.set_receptionist('different isolated passphrase')
+        redirect(guest, '/receptionist/', '/signin?role=receptionist')
+
     def test_unauthenticated_bootstrap_is_minimal_and_api_is_locked(self):
         self.store.update_settings({'phone': '02111111111', 'address': 'private salon address'})
         result = self.client.get('/api/bootstrap')
