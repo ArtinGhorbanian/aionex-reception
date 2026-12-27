@@ -38,7 +38,7 @@
     $('demoExpiry').textContent=demo.expired?'اعتبار این دمو تمام شده؛ برای ادامه «شروع دوباره» را انتخاب کنید.':Number.isFinite(+expires)?'اعتبار تا '+stamp(data.expires_at)+' به وقت تهران':'اعتبار دمو: ۲۴ ساعت از شروع';
     const telegram=data.telegram||{},telegramReady=telegram.configured&&telegram.running&&telegram.verified;
     document.querySelectorAll('[data-telegram-link]').forEach(button=>button.disabled=demo.expired||!telegramReady);
-    $('demoTelegramStatus').textContent=!telegramReady?'اتصال تلگرام هنوز در سرور تأیید و فعال نشده است. سایر بخش‌های دمو قابل آزمایش‌اند.':telegram.linked?'تلگرام شما به همین دمو متصل است.':'چت داخل سایت آماده است؛ اتصال تلگرام اختیاری است.';
+    $('demoTelegramStatus').textContent=!telegramReady?'تلگرام فعلاً غیرفعال است. چت داخل سایت کار می‌کند.':telegram.linked?'تلگرام شما به همین دمو متصل است.':'چت داخل سایت آماده است؛ اتصال تلگرام اختیاری است.';
     $('demoSeedNotice').textContent=data.seed_notice || 'فقط خدمات، همکار و ساعت کاری اولیه نمونه و قابل ویرایش‌اند؛ مشتری، گفت‌وگو، نوبت و فروش ساختگی ثبت نشده است.';
     const fileLabel=$('knowledgeFile').closest('label').querySelector('span:not([data-icon])');
     if(fileLabel) fileLabel.textContent='متن، Markdown، PDF، CSV یا JSON · تا '+fa((data.limits?.upload_bytes || 2*1024*1024)/1024/1024)+' مگابایت · حداکثر '+fa(data.limits?.documents || 10)+' منبع';

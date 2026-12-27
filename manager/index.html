@@ -9,6 +9,9 @@
   <link rel="preload" href="/assets/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css?v=enhancement-20260930-1">
   <script src="/app.js?v=enhancement-20260930-1" defer></script>
+  <link rel="stylesheet" href="/brief.css">
+  <script src="/brief.js" defer></script>
+  <script src="/brief-ui.js" defer></script>
   <script src="/voice.js" defer></script>
   <script src="/live-chat.js?v=enhancement-20260930-1" defer></script>
   <script src="/operations.js?v=enhancement-20260930-1" defer></script>
@@ -48,6 +51,7 @@
       <div id="globalError" class="global-error" role="alert" hidden><span id="globalErrorText"></span><button class="button button-small" id="retryButton">تلاش دوباره</button></div>
       <section id="view-overview" class="view" aria-labelledby="overviewTitle">
         <div class="page-heading"><div><h1 id="overviewTitle">امروز در سالن شما</h1><p id="overviewSubtitle">نوبت‌ها، مشتری‌ها و دستیار شما؛ همه در یک جا.</p></div><button class="button button-primary" data-open="appointment"><span data-icon="plus"></span>ثبت نوبت</button></div>
+        <details class="report-disclosure"><summary id="reportSummary">گزارش شیفت و خروجی هفتگی</summary><section id="shiftBrief" class="shift-brief" aria-label="گزارش شیفت"></section></details>
         <div class="stats-strip" aria-label="آمار امروز" id="statsStrip" aria-busy="true">
           <div class="stat"><div class="stat-label"><span data-icon="calendar"></span>نوبت‌های امروز</div><div class="stat-bottom"><strong id="statAppointments">—</strong><span id="statPending">در حال دریافت</span></div></div>
           <div class="stat"><div class="stat-label"><span data-icon="check-circle"></span>مراجعه‌های انجام‌شده</div><div class="stat-bottom"><strong id="statCompleted">—</strong><span>از نوبت‌های امروز</span></div></div>

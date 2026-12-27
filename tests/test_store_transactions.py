@@ -1,8 +1,11 @@
 """Offline tests for the shared receptionist and demo transaction boundary."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import sqlite3
 import tempfile
+import threading
 import unittest
+from unittest.mock import patch
 
 from salon.store import Store, StoreError
 
@@ -62,3 +65,43 @@ class StoreTransactionTests(unittest.TestCase):
                     db.execute("INSERT INTO settings (key, value) VALUES ('instance_id', 'duplicate')")
             self.assertEqual(self.names(self.store), ["Retained"])
         self.assertEqual(self.names(self.store), ["Retained"])
+
+    def test_waiting_writer_keeps_an_idle_handle_and_closes_it_after_commit(self):
+        peer = Store(self.store.path)
+        opened = threading.Event()
+        handles = []
+        connect = peer._connect
+
+        def watch_open():
+            db = connect()
+            handles.append(db)
+            self.assertFalse(db.in_transaction)
+            opened.set()
+            return db
+
+        def verify_closed():
+            for handle in handles:
+                with self.assertRaisesRegex(sqlite3.ProgrammingError, "closed"):
+                    handle.execute("SELECT 1")
+
+        with patch.object(peer, "_connect", side_effect=watch_open), ThreadPoolExecutor(1) as pool:
+            with self.store.atomic():
+                self.store.set_session("state", {"step": 1})
+                update = pool.submit(peer.set_session, "state", {"step": 2})
+                self.assertTrue(opened.wait(5))
+                self.assertFalse(update.done())
+                self.assertEqual(self.store.get_session("state"), {"step": 1})
+            update.result(timeout=5)
+            pool.submit(verify_closed).result(timeout=5)
+        self.assertEqual(self.store.get_session("state"), {"step": 2})
+
+    def test_failed_connection_setup_closes_handle_and_releases_locks(self):
+        connection = sqlite3.connect(self.store.path)
+        connection.set_authorizer(lambda *_: sqlite3.SQLITE_DENY)
+        with patch("salon.store.sqlite3.connect", return_value=connection):
+            with self.assertRaises(sqlite3.DatabaseError):
+                self.store.set_session("state", {"attempt": 1})
+        with self.assertRaisesRegex(sqlite3.ProgrammingError, "closed"):
+            connection.execute("SELECT 1")
+        self.store.set_session("state", {"attempt": 2})
+        self.assertEqual(self.store.get_session("state"), {"attempt": 2})

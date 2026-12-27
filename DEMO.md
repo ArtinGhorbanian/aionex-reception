@@ -23,7 +23,7 @@ python -m pip install -r requirements.txt
 python run_demo.py
 ```
 
-Open [the local dashboard](http://127.0.0.1:8767/demo/). In **گفت‌وگو با منشی، همین‌جا**, tick the box to allow storage of your sample messages. Send **خدمات** to list services, then **رزرو** to start a booking. Check the preview before confirming. You can try another visitor in a separate private browser window.
+Open [the local dashboard](http://127.0.0.1:8767/demo/). In **گفت‌وگو با منشی**, tick the box to allow storage of your sample messages. Send **خدمات** to list services, then **رزرو** to start a booking. Check the preview before confirming. You can try another visitor in a separate private browser window.
 
 Press Ctrl+C to stop the server. Sessions last 24 hours. Use **شروع دوباره** to reset the current visitor. The SQLite files under `state/public-demo/` belong to this installation. Keep them out of source control and use fictional details.
 

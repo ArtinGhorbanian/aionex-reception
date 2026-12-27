@@ -1,0 +1,18 @@
+
+/* Aggregate-only report for the owner and the isolated demo */
+.shift-brief{color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:22px;min-width:0}
+.shift-brief header,.brief-actions,.brief-data{display:flex;align-items:center;gap:12px}
+.shift-brief header{justify-content:space-between;font-size:17px;font-weight:700}
+.shift-brief header small{font-size:13px;font-weight:500;direction:ltr;color:var(--muted)}
+.brief-data{margin-block:18px;gap:0;align-items:stretch}
+.brief-data>div{flex:1;display:grid;align-content:start;text-align:center;gap:3px;font-size:12px;line-height:1.75;color:var(--muted)}
+.brief-data>div+div{border-inline-start:1px solid var(--border)}
+.brief-data strong{font-size:28px;line-height:1.35;color:var(--text);font-weight:600}
+.shift-brief [data-advice]{font-size:14px;line-height:1.95;margin-block:0 16px}
+.brief-actions button{border:1px solid var(--control-border);border-radius:11px;font-size:13px;color:var(--primary);background:transparent;min-height:44px;flex:1;padding:5px 8px;cursor:pointer;font-weight:600}
+.brief-actions button:hover{background:var(--inset)}
+.brief-actions button:disabled{opacity:.6;cursor:default}
+.shift-brief [data-brief-status]:not(:empty){display:block;font-size:13px;margin-top:12px;color:var(--success)}
+.report-disclosure{margin-block:16px}
+.report-disclosure summary{color:var(--primary);cursor:pointer;padding-block:12px;font-weight:600}
+@media(max-width:500px){.shift-brief{padding:16px}.brief-actions{gap:8px}}

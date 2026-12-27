@@ -4,13 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F8F5F1">
-  <title>مدیریت سالن زیبایی</title>
+  <title>منشی هوشمند آیونکس | AIONEX Reception</title>
   <link rel="icon" type="image/svg+xml" href="./assets/flower.svg">
   <link rel="preload" href="./assets/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./brief.css">
   <link rel="stylesheet" href="./demo.css">
   <script src="./app.js" defer></script>
   <script src="./demo.js" defer></script>
+  <script src="./brief.js" defer></script>
+  <script src="./brief-ui.js" defer></script>
   <script src="./browser-demo.js" defer></script>
 </head>
 <body class="public-demo">
@@ -45,16 +48,35 @@
     </header>
     <main id="main" tabindex="-1">
       <section class="demo-notice" aria-label="حریم خصوصی دموی شما">
-        <div><strong>دموی خصوصی شما</strong><p>اطلاعات این فضا از بازدیدکنندگان دیگر جداست و پس از ۲۴ ساعت منقضی می‌شود. اطلاعات شخصی واقعی وارد نکنید.</p><span id="demoExpiry">در حال بررسی زمان اعتبار…</span></div>
+        <div>
+          <strong><bdi>AIONEX Reception</bdi> · دموی خصوصی</strong>
+          <p>اطلاعات ساختگی وارد کنید. <span id="demoExpiry">اعتبار دمو ۲۴ ساعت است.</span></p>
+        </div>
         <button type="button" class="button button-subtle" id="demoReset">شروع دوباره</button>
       </section>
       <div class="demo-connection" role="status" aria-live="polite"><span id="demoLiveStatus">در حال اتصال به دموی شما…</span><button type="button" class="text-link" id="demoRetry" hidden>تلاش دوباره</button></div>
       <div id="globalError" class="global-error" role="alert" hidden><span id="globalErrorText"></span><button class="button button-small" id="retryButton">تلاش دوباره</button></div>
       <section id="view-overview" class="view" aria-labelledby="overviewTitle">
-        <section class="demo-start" aria-labelledby="demoStartTitle">
-          <div><h2 id="demoStartTitle">از گفت‌وگو تا ثبت نوبت، خودتان امتحان کنید.</h2><p>همین‌جا به منشی پیام بدهید؛ گفت‌وگو و اطلاعات ثبت‌شده را در داشبورد دنبال کنید.</p><ol><li>چت با منشی در سایت</li><li><a href="#conversations">دیدن گفت‌وگو و سرنخ</a></li><li><a href="#appointments">بررسی نوبت ثبت‌شده</a></li></ol><p id="demoSampleStatus" role="status">برای آشنایی سریع می‌توانید یک مشتری، نوبت و فروش ساختگی اضافه کنید.</p></div>
-          <div class="demo-start-action"><button type="button" class="button button-primary" data-browser-chat><span data-icon="message"></span>چت داخل سایت</button><button type="button" class="button button-subtle" id="demoSampleData">افزودن اطلاعات نمونه</button><button type="button" class="text-link" data-telegram-link>ادامه در تلگرام</button><a href="#services">ویرایش خدمات نمونه</a></div>
-        </section>
+        <div class="reception-desk" id="receptionDesk">
+          <aside class="reception-side" aria-label="خلاصهٔ کار منشی">
+            <section id="shiftBrief" class="shift-brief" aria-label="گزارش پذیرش"></section>
+            <section class="demo-start" aria-labelledby="demoStartTitle">
+              <div>
+                <h2 id="demoStartTitle">از نگاه مدیر سالن</h2>
+                <p id="demoSampleStatus" role="status">یک مشتری، نوبت و فروش ساختگی به دفتر اضافه کنید و تغییر گزارش را ببینید.</p>
+              </div>
+              <div class="demo-start-action">
+                <button type="button" class="button button-subtle" id="demoSampleData">افزودن اطلاعات نمونه</button>
+                <div class="desk-links"><a href="#services">ویرایش خدمات</a><a href="#appointments">دفتر نوبت‌ها</a><a href="#conversations">گفت‌وگوها</a></div>
+              </div>
+            </section>
+          </aside>
+        </div>
+        <div class="demo-extras">
+          <button type="button" class="text-link" data-browser-chat>چت داخل سایت</button>
+          <button type="button" class="text-link" data-telegram-link>ادامه در تلگرام</button>
+          <a href="https://github.com/ArtinGhorbanian/aionex-reception" rel="noopener noreferrer" target="_blank">کد و راهنمای اجرای کامل ↗</a>
+        </div>
         <div class="page-heading"><div><h1 id="overviewTitle">امروز در سالن شما</h1><p id="overviewSubtitle">نوبت‌ها، مشتری‌ها و دستیار شما؛ همه در یک جا.</p></div><button class="button button-primary" data-open="appointment"><span data-icon="plus"></span>ثبت نوبت</button></div>
         <div class="stats-strip" aria-label="آمار امروز" id="statsStrip" aria-busy="true">
           <div class="stat"><div class="stat-label"><span data-icon="calendar"></span>نوبت‌های امروز</div><div class="stat-bottom"><strong id="statAppointments">—</strong><span id="statPending">در حال دریافت</span></div></div>

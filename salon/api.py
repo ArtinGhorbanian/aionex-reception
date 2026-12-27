@@ -647,6 +647,8 @@ def create_app(config=None, start_bot=False):
         return static_file
     for filename, media in [('style.css', 'text/css'), ('app.js', 'application/javascript'), ('voice.js', 'application/javascript'), ('live-chat.js', 'application/javascript'), ('operations.js', 'application/javascript'), ('auth.js', 'application/javascript'), ('auth.css', 'text/css'), ('desk.js', 'application/javascript'), ('accounts.js', 'application/javascript'), ('deposits.js', 'application/javascript'), ('insights.js', 'application/javascript'), ('insights.css', 'text/css')]:
         app.add_api_route('/' + filename, make_static_route(ROOT / 'manager' / filename, media), methods=['GET'], include_in_schema=False)
+    for filename, media in [('brief.js', 'application/javascript'), ('brief-ui.js', 'application/javascript'), ('brief.css', 'text/css')]:
+        app.add_api_route('/' + filename, make_static_route(ROOT / 'dashboard' / filename, media), methods=['GET'], include_in_schema=False)
     app.add_api_route('/signin', make_static_route(ROOT / 'manager/signin.html', 'text/html'), methods=['GET'], include_in_schema=False)
     app.add_api_route('/receptionist/', make_static_route(ROOT / 'receptionist/index.html', 'text/html'), methods=['GET'], include_in_schema=False)
     for filename, media in [('script.js', 'application/javascript'), ('style.css', 'text/css')]:

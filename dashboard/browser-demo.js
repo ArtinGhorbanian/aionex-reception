@@ -3,67 +3,118 @@
   const $ = id => document.getElementById(id);
   const salon = window.Salon;
   const {api, esc, toast, dateLabel} = salon;
-  let busy = false;
+  let busy = false, turn = 0;
   const section = document.createElement('section');
   section.id = 'browserChatSection';
   section.className = 'panel browser-demo-chat';
   section.setAttribute('aria-labelledby', 'browserChatTitle');
-  section.innerHTML = `<div class="browser-chat-heading"><div><h2 id="browserChatTitle">گفت‌وگو با منشی، همین‌جا</h2><p>نقش مشتری را امتحان کنید: خدمات، قیمت‌ها و رزرو آزمایشی، بدون نیاز به تلگرام.</p></div><span class="status-tag neutral">حالت محلی دمو</span></div>
-    <div id="browserChatMessages" class="browser-chat-messages" role="log" aria-live="polite" aria-label="پیام‌های شما و منشی"><p class="muted">برای شروع «خدمات» یا «رزرو» را بفرستید. رزرو فقط پس از تأیید نهایی ثبت می‌شود.</p></div>
-    <div class="browser-chat-prompts"><button type="button" class="button button-small" data-browser-prompt="خدمات">دیدن خدمات</button><button type="button" class="button button-small" data-browser-prompt="رزرو">رزرو آزمایشی</button></div>
-    <form id="browserChatForm"><label class="demo-consent"><input id="browserChatConsent" type="checkbox" required><span>فقط پیام آزمایشی می‌فرستم و با نگهداری آن تا ۲۴ ساعت در همین فضای خصوصی موافقم. این چت به سرویس هوش مصنوعی بیرونی ارسال نمی‌شود.</span></label><div class="chat-composer"><label class="sr-only" for="browserChatInput">پیام به منشی</label><textarea id="browserChatInput" rows="2" maxlength="2000" required placeholder="مثلاً: برای فردا نوبت کوتاهی می‌خواهم"></textarea><button type="submit" class="button button-primary" id="browserChatSend">ارسال</button></div><p id="browserChatError" class="form-error" role="alert" hidden></p><p id="browserChatStatus" class="field-hint" role="status"></p></form>`;
-  document.querySelector('.demo-start').after(section);
-
+  section.innerHTML = `<div class="browser-chat-heading"><span class="reception-avatar" data-icon="flower" aria-hidden="true"></span>
+    <div><h2 id="browserChatTitle">گفت‌وگو با منشی</h2><p>مثل یک مشتری پیام بدهید. اینجا همهٔ نوبت‌ها آزمایشی‌اند.</p></div></div>
+    <div id="browserChatMessages" class="browser-chat-messages" role="log" tabindex="0" aria-label="پیام‌های شما و منشی" aria-live="polite"></div>
+    <div class="browser-chat-prompts" id="suggestions" role="group" aria-label="پیشنهاد برای پیام بعدی"></div>
+    <form id="browserChatForm"><div class="chat-composer"><label class="sr-only" for="browserChatInput">پیام به منشی</label><textarea id="browserChatInput" rows="1" maxlength="2000" required placeholder="پیام خود را بنویسید…" dir="auto"></textarea><button type="submit" class="button button-primary" id="browserChatSend">ارسال</button></div>
+    <label class="demo-consent"><input id="browserChatConsent" type="checkbox" required><span>با ذخیرهٔ پیام‌های آزمایشی تا ۲۴ ساعت موافقم. پیام این چت به مدل بیرونی ارسال نمی‌شود.</span></label>
+    <p id="browserChatError" class="form-error" role="alert" hidden></p><p id="browserChatStatus" class="field-hint" role="status"></p></form>`;
+  $('receptionDesk').prepend(section);
+  salon.paintIcons(section);
+  const input = $('browserChatInput'), log = $('browserChatMessages');
+  const starters = [['قیمت و زمان کوتاهی','کوتاهی مو چقدر درمیاد و چقدر طول می‌کشه؟'],
+                    ['رزرو برای فردا','رزرو کوتاهی برای فردا'],['خدمات سالن','خدمات']];
+  function suggestions(options) {
+    $('suggestions').replaceChildren(...options.map(([label,value]) => {
+      const b = document.createElement('button');
+      b.type='button'; b.className='button button-small'; b.textContent=label;
+      b.dataset.browserPrompt=value; b.disabled=busy||!salon.state.ready;
+      return b;
+    }));
+  }
+  function welcome(){
+    log.innerHTML='<article class="demo-message assistant"><strong>منشی</strong><p>سلام! برای چه خدمتی وقت می‌خواهید؟ اگر هنوز تصمیم نگرفتید، می‌توانم قیمت و مدت خدمات را هم بگویم.</p></article>';
+    suggestions(starters);
+  }
+  welcome();
   function openChat() {
     if (salon.state.view !== 'overview') location.hash = 'overview';
-    requestAnimationFrame(() => {
-      section.scrollIntoView({behavior: 'instant', block: 'start'});
-      $('browserChatInput').focus({preventScroll: true});
-    });
+    requestAnimationFrame(() => {section.scrollIntoView({block:'start'});input.focus({preventScroll:true});});
+  }
+  function nextSteps(answer, availableTimes){
+    if(availableTimes?.length){
+      const picks=availableTimes.slice(0,6).map(t=>[t.replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[n]),t]);
+      return [...picks,['انصراف','انصراف']];
+    }
+    const confirm=answer.match(/«(تایید (?:نهایی|لغو)(?: [۰-۹0-9]+)?)»/u);
+    if(confirm) return [[confirm[1],confirm[1]],['انصراف','انصراف']];
+    if(/نام و نام خانوادگی|نام و نام‌خانوادگی/.test(answer))return [['نام ساختگی','مشتری آزمایشی'],['انصراف','انصراف']];
+    if(/شماره (?:موبایل|تلفن).*بفرستید|شماره موبایل معتبر/.test(answer))return [['شمارهٔ آزمایشی','۰۹۰۰۰۰۰۰۰۰۲'],['انصراف','انصراف']];
+    if(/زمان‌های آزاد|زمان‌های خالی|ساعت‌های آزاد|نزدیک‌ترین|ساعت‌های پیشنهادی|زمان‌های پیشنهادی/.test(answer)){
+      const times=[...new Set((answer.split('زمان‌های آزاد برای').at(-1).split('\n')[1]||'').match(/[۰-۹0-9]{1,2}:[۰-۹0-9]{2}/g)||[])];
+      if(times.length)return [...times.slice(0,4).map(t=>[t,t]),['انصراف','انصراف']];
+    }
+    const id=answer.match(/با کد ([۰-۹0-9]+) ثبت/);
+    if(id)return [['نوبت‌های من','نوبت‌های من'],['درخواست لغو','لغو نوبت کد '+id[1]]];
+    if(/مثلاً «فردا عصر»/.test(answer))return [['فردا عصر چی؟','فردا عصر چی؟'],starters[1],starters[2]];
+    return starters;
+  }
+  function render(rows,availableTimes){
+    const messages = rows.filter(m=>m.role==='user'||m.role==='assistant');
+    if(!messages.length)return welcome();
+    log.innerHTML=messages.map(m=>`<article class="demo-message ${m.role}"><strong>${m.role==='user'?'شما':'منشی'}</strong><p dir="auto">${esc(m.content)}</p></article>`).join('');
+    const last=messages.at(-1);
+    suggestions(last.role==='assistant'?nextSteps(last.content,availableTimes):starters);
+    log.scrollTop=log.scrollHeight;
   }
   async function history() {
+    const saved=turn;
     const rows = await api('/api/conversations');
-    if (!rows.some(row => row.id === 'customer:demo-customer')) return;
+    if(saved!==turn || busy || !rows.some(row => row.id === 'customer:demo-customer')) return;
     const data = await api('/api/conversations/customer%3Ademo-customer');
-    $('browserChatMessages').innerHTML = data.messages.filter(m => ['user', 'assistant'].includes(m.role)).map(m =>
-      `<article class="demo-message ${m.role === 'user' ? 'user' : 'assistant'}"><strong>${m.role === 'user' ? 'شما' : 'منشی'}</strong><p dir="auto">${esc(m.content)}</p></article>`).join('');
-    $('browserChatMessages').scrollTop = $('browserChatMessages').scrollHeight;
+    if(saved===turn&&!busy)render(data.messages);
   }
   function controls() {
     if ($('demoSampleData').textContent === 'افزودن اطلاعات نمونه') $('demoSampleData').disabled = !salon.state.ready;
     $('browserChatSend').disabled = busy || !salon.state.ready || !navigator.onLine;
-    $('browserChatSend').textContent = busy ? 'در حال پاسخ…' : 'ارسال';
+    $('browserChatSend').textContent = busy ? 'صبر کنید' : 'ارسال';
     $('browserChatForm').setAttribute('aria-busy', String(busy));
     document.querySelectorAll('[data-browser-prompt]').forEach(b => b.disabled = busy || !salon.state.ready);
   }
-  $('browserChatForm').addEventListener('submit', async event => {
+  input.addEventListener('input',controls);
+  $('browserChatForm').addEventListener('submit',async event=>{
     event.preventDefault();
-    if (busy || !salon.state.ready || !event.currentTarget.reportValidity()) return;
-    const message = $('browserChatInput').value.trim();
-    if (!message) return;
-    busy = true; controls(); $('browserChatError').hidden = true;
-    $('browserChatStatus').textContent = 'در حال دریافت پاسخ منشی…';
-    try {
-      await api('/api/demo/web-chat', {method: 'POST', body: {message, consent: true}});
-      $('browserChatInput').value = '';
-      await history();
-      await salon.loadView();
-      $('browserChatStatus').textContent = 'پاسخ آماده است. نتیجهٔ رزرو و اطلاعات ثبت‌شده را در همین داشبورد می‌بینید.';
-    } catch (error) {
-      $('browserChatError').textContent = error.message;
-      $('browserChatError').hidden = false;
-      $('browserChatStatus').textContent = '';
-    } finally {busy = false; controls();}
+    if(busy||!salon.state.ready||!event.currentTarget.reportValidity())return;
+    const message=input.value.trim();
+    if(!message)return;
+    const current=++turn;
+    const snapshot=input.value;
+    busy=true;controls();$('browserChatError').hidden=true;
+    $('browserChatStatus').textContent='در حال دریافت پاسخ منشی…';
+    try{
+      const data=await api('/api/demo/web-chat',{method:'POST',body:{message,consent:true}});
+      if(turn!==current)return;
+      if(input.value===snapshot)input.value='';
+      const old=Array.from(log.querySelectorAll('article')).map(a=>({role:a.classList.contains('user')?'user':'assistant',content:a.querySelector('p').textContent}));
+      render([...old.slice(-48),{role:'user',content:message},{role:'assistant',content:data.answer}],data.available_times);
+      $('browserChatStatus').textContent='پاسخ آماده است.';
+      if(data.actions?.length)salon.loadView().catch(()=>{
+        if(current===turn)$('browserChatStatus').textContent='پیام ثبت شد. برای دیدن آخرین گزارش، صفحه را تازه کنید.';
+      });
+    }catch(error){
+      if(current===turn){
+        $('browserChatError').textContent=error.message;
+        $('browserChatError').hidden=false;
+        $('browserChatStatus').textContent='';
+      }
+    }finally{if(current===turn){busy=false;controls();}}
   });
-  $('browserChatInput').addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {event.preventDefault(); $('browserChatForm').requestSubmit();}
+  input.addEventListener('keydown', event => {
+    if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('browserChatForm').requestSubmit();}
   });
-  document.addEventListener('click', event => {
-    const target = event.target.closest('button');
-    if (target?.hasAttribute('data-browser-chat')) openChat();
-    if (target?.hasAttribute('data-browser-prompt')) {
-      $('browserChatInput').value = target.dataset.browserPrompt;
-      $('browserChatInput').focus();
+  document.addEventListener('click',event=>{
+    const target=event.target.closest('button');
+    if(target?.hasAttribute('data-browser-chat'))openChat();
+    if(target?.hasAttribute('data-browser-prompt')){
+      input.value=target.dataset.browserPrompt;controls();
+      if(!$('browserChatConsent').checked)$('browserChatConsent').focus();
+      else input.focus();
     }
   });
   const sample = $('demoSampleData');
@@ -132,9 +183,9 @@
   document.addEventListener('change',()=>requestAnimationFrame(syncDates));
   window.addEventListener('salon-ready',()=>{controls();syncDates();history().catch(()=>{});});
   window.addEventListener('salon-view',()=>requestAnimationFrame(syncDates));
-  window.addEventListener('salon-session-expired',controls);
+  window.addEventListener('salon-session-expired',()=>{turn++;busy=false;welcome();controls();});
   window.addEventListener('salon-session-cleared',()=>{
-    $('browserChatMessages').innerHTML='<p class="muted">دموی تازه آماده است. یک پیام آزمایشی بفرستید.</p>';
+    turn++;busy=false;welcome();controls();
     $('browserChatConsent').checked=false; $('browserChatInput').value='';
     $('browserChatError').hidden=true; $('browserChatStatus').textContent='';
     sample.disabled=false; sample.textContent='افزودن اطلاعات نمونه'; $('demoSampleStatus').textContent='';

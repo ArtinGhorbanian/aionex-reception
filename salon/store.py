@@ -162,10 +162,19 @@ class Store:
 
     def _connect(self):
         connection = sqlite3.connect(self.path, timeout=15, uri=self._uri)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys=ON")
-        connection.execute("PRAGMA busy_timeout=15000")
-        return connection
+        try:
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA foreign_keys=ON")
+            connection.execute("PRAGMA busy_timeout=15000")
+            if not self._uri:
+                # SQLite opens WAL lazily on the first database read. Do that
+                # while the lifecycle lock still excludes the last connection's
+                # checkpoint/close, then release the read before yielding.
+                connection.execute("PRAGMA schema_version").fetchone()
+            return connection
+        except BaseException:
+            connection.close()
+            raise
 
     @contextmanager
     def connection(self, write: bool = False):
@@ -203,24 +212,28 @@ class Store:
             else:
                 current.execute("RELEASE salon_write")
             return
-        # Shared in-memory databases do not support WAL snapshots.
-        with self._write_lock if write or self._uri else nullcontext():
+        # A queued file writer keeps a warmed, idle handle while waiting its
+        # turn. This avoids checkpointing and recreating WAL between successive
+        # writers. Shared in-memory databases cannot use WAL snapshots.
+        with self._write_lock if self._uri else nullcontext():
             with self._connection_lock:
                 connection = self._connect()
             try:
-                if write:
-                    connection.execute("BEGIN IMMEDIATE")
-                    self._transaction.connection = connection
-                    try:
-                        yield connection
-                    finally:
-                        del self._transaction.connection
-                    connection.commit()
-                else:
+                if not write:
                     yield connection
-            except BaseException:
-                connection.rollback()
-                raise
+                    return
+                with self._write_lock:
+                    try:
+                        connection.execute("BEGIN IMMEDIATE")
+                        self._transaction.connection = connection
+                        try:
+                            yield connection
+                        finally:
+                            del self._transaction.connection
+                        connection.commit()
+                    except BaseException:
+                        connection.rollback()
+                        raise
             finally:
                 with self._connection_lock:
                     connection.close()

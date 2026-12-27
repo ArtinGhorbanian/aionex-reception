@@ -13,6 +13,8 @@ from .knowledge import is_instruction, normalize, tokens
 from .temporal import Period, jalali_label, parse_period
 from .consultation import Consultation, MENU_WORDS, contact_request, guidance_request, in_domain, off_topic
 from .live_chat_store import LiveChatStore
+from .reception_language import (TimeRequest, date_text, lookup_request, ordinal, part_of_day,
+                                 price_request, quote_followup, time_request, waitlist_request)
 
 
 _CANCEL_REQUEST = re.compile(
@@ -169,7 +171,7 @@ class Assistant:
             return result
 
     def _date(self, text):
-        parsed = parse_period(text, self._now())
+        parsed = parse_period(date_text(text), self._now())
         if not parsed.error and len(parsed.periods) == 1:
             period = parsed.periods[0]
             if period.start_date == period.end_date:
@@ -300,6 +302,7 @@ class Assistant:
             state.pop("booking", None)
             state.pop("cancel_id", None)
             state.pop("cancel_review", None)
+            state.pop("service_quote", None)
             state.pop("consultation", None)
             self.store.set_session(key, state)
             return {"answer": "درخواست جاری متوقف شد. هیچ نوبت ثبت‌شده‌ای لغو نشده است."}
@@ -309,6 +312,12 @@ class Assistant:
             return self.consultation.reply(text, key, state, self.config)
         if off_topic(n):
             return self.consultation.refusal()
+        if waitlist_request(n):
+            # A conditional question is never consent to cancel or to book.
+            phone = str(self.store.settings().get("phone") or "").strip()
+            contact = f" برای هماهنگی با پذیرش، با {fa_number(phone)} تماس بگیرید." if phone else " برای ثبت در فهرست انتظار با پذیرش هماهنگ کنید."
+            return {"answer": "هیچ نوبتی را تغییر ندادم. از این گفت‌وگو نمی‌توانم نامتان را در فهرست انتظار ثبت کنم یا برایتان اعلان بفرستم." + contact +
+                    "\nبرای بررسی زمان‌های آزاد، نام خدمت و روز را بفرستید.", "model_status": "local"}
         cancel_match = _CANCEL_REQUEST.search(n)
         if cancel_match:
             # Appointment identifiers must outrank the generic contact request
@@ -319,12 +328,15 @@ class Assistant:
                     "sources": [{"id": "settings:contact", "name": "اطلاعات تماس فعلی سالن"}], "model_status": "local"}
         explicit_booking = bool(n in {"/book", "رزرو", "ادامه رزرو", "ادامه نوبت"} or
                                 re.search(r"^(?:رزرو|نوبت)\s|(?:رزرو|نوبت)\s*(?:کن|بگیر|می خوام|میخوام|می خواهم)|(?:می خوام|میخوام|می خواهم).*(?:رزرو|نوبت)", n))
+        looking = lookup_request(n)
+        quoting = price_request(n)
+        part = part_of_day(n)[0]
         if explicit_booking:
             state.pop("consultation", None)
             self.store.set_session(key, state)
         elif state.get("consultation") and (state.get("booking") or state.get("cancel_id")):
             return self.consultation.reply(text, key, state, self.config)
-        elif state.get("booking") and guidance_request(n):
+        elif state.get("booking") and not (looking or quoting or part) and guidance_request(n):
             state.setdefault("consultation", {"topic": None, "updated_at": self._now().isoformat()})
             self.store.set_session(key, state)
             result = self.consultation.reply(text, key, state, self.config)
@@ -340,17 +352,43 @@ class Assistant:
             return {"answer": self._catalogue(), "sources": [{"id": "services", "name": "فهرست خدمات سالن"}]}
         services = self._services()
         selected = self._match_service(n, services)
-        if any(w in n for w in ("قیمت", "هزینه", "تعرفه", "چنده", "مبلغ")):
-            if selected:
-                price = selected.get("price", selected.get("price_toman"))
-                return {"answer": f"قیمت ثبت‌شدهٔ {selected['name']}: {fa_number(price)} تومان.\nبرای رزرو، روز دلخواهتان را بفرستید." if price is not None else "قیمت این خدمت هنوز ثبت نشده است.", "sources": [{"id": f"service:{selected['id']}", "name": "فهرست خدمات سالن"}]}
-            return {"answer": self._catalogue(), "sources": [{"id": "services", "name": "فهرست خدمات سالن"}]}
+        draft = state.get("booking") or {}
+        date = self._date(n) if (selected or looking or part or state.get("service_quote")) else None
+        if not selected and not draft and (looking or date or part or quoting):
+            quote = state.get("service_quote") or {}
+            if quote and 0 <= (self._now() - datetime.fromisoformat(quote["at"])).total_seconds() <= 900:
+                # Carry only a short follow-up, never an unknown service name.
+                if quote_followup(n):
+                    selected = next((svc for svc in services if svc["id"] == quote["id"]), None)
+        if quoting:
+            if not selected and draft.get("service_id") and re.match(r"^(?:قیمتش|هزینش|هزینه اش|مدتش|چقدر طول|چقدر می|چقدر در)", n):
+                selected = next((svc for svc in services if svc["id"] == draft["service_id"]), None)
+            if not selected:
+                return {"answer": self._catalogue(), "sources": [{"id": "services", "name": "فهرست خدمات سالن"}]}
+            price = selected.get("price", selected.get("price_toman"))
+            amount = f"{fa_number(price)} تومان" if price is not None else "قیمت این خدمت هنوز ثبت نشده است"
+            answer = f"{selected['name']} · {amount} · {fa_number(selected['duration_minutes'])} دقیقه"
+            source = {"id": f"service:{selected['id']}", "name": "فهرست خدمات سالن"}
+            if not draft and (looking or (date and part)):
+                result = self._booking(text, key, state, telegram_id, selected)
+                result["answer"] = answer + "\n" + result["answer"]
+                result["sources"] = [source]
+                return result
+            if not draft:
+                state["service_quote"] = {"id": selected["id"], "at": self._now().isoformat()}
+                self.store.set_session(key, state)
+                answer += "\nبرای دیدن زمان‌های آزاد، روز و بازهٔ دلخواهتان را بفرستید. مثلاً «فردا عصر»."
+            return {"answer": answer, "sources": [source], "model_status": "local"}
         if any(w in n for w in ("ساعت کاری", "ساعت باز", "ساعت بسته", "ساعات کار", "کی باز")):
             settings = self.store.settings()
             start, end = settings.get("opening_time"), settings.get("closing_time")
             if start and end and settings.get("business_hours_confirmed"):
                 return {"answer": f"ساعت کاری ثبت‌شده از {fa_number(start)} تا {fa_number(end)} است. زمان‌های قابل رزرو را پس از انتخاب خدمت و روز بررسی می‌کنم.", "sources": [{"id": "settings", "name": "تنظیمات سالن"}]}
             return {"answer": "ساعت کاری سالن هنوز توسط مدیر تأیید نشده است. لطفاً برای هماهنگی از پذیرش تأیید بگیرید."}
+        if (looking or part) and draft.get("step") in {"name", "phone"} and draft.get("start_at"):
+            return {"answer": "هنوز نوبتی ثبت نشده است. برای دیدن ساعت‌های دیگر، «تغییر ساعت» را بفرستید."}
+        if (looking or part) and (draft or selected or date) and not state.get("consultation"):
+            return self._booking(text, key, state, telegram_id, selected)
         if not explicit_booking and self.consultation.local_topic(n):
             return self.consultation.reply(text, key, state, self.config)
         if self.consultation.is_followup(n, state) and not explicit_booking:
@@ -521,6 +559,9 @@ class Assistant:
             booking["step"] = "service"
             self.store.set_session(key, state)
             return {"answer": "خدمت انتخاب‌شده دیگر برای رزرو فعال نیست؛ هنوز نوبتی ثبت نشده است. لطفاً خدمت دیگری انتخاب کنید.\n" + self._catalogue()}
+        if booking.get("step") in {"name", "phone"} and n == "تغییر ساعت":
+            booking.pop("start_at", None)
+            booking["step"] = "time"
         if booking.get("step") == "confirm":
             revision = booking.get("revision", 1)
             phrase = confirmation_phrase("تایید نهایی", revision)
@@ -556,6 +597,9 @@ class Assistant:
             if day != booking.get("day"):
                 booking.pop("start_at", None)
             booking["day"] = day
+        requested = time_request(n)
+        if requested.label and not booking.get("start_at"):
+            booking["time_preference"] = vars(requested)
         if not booking.get("service_id"):
             booking["step"] = "service"
             self.store.set_session(key, state)
@@ -603,21 +647,48 @@ class Assistant:
                 booking["step"] = "day"
                 self.store.set_session(key, state)
                 return {"answer": "برای این روز زمان آزادی برای خدمت انتخاب‌شده نداریم. روز دیگری بفرستید."}
-            match = re.search(r"(?<!\d)([01]?\d|2[0-3])[:٫]([0-5]\d)(?!\d)", n)
-            if not match:
-                match = re.search(r"ساعت\s+([01]?\d|2[0-3])(?:\s|$)", n)
-                wanted = f"{int(match.group(1)):02d}:00" if match else None
-            else:
-                wanted = f"{int(match.group(1)):02d}:{match.group(2)}"
-            chosen = next((s for s in normalized_slots if str(s["start_at"])[11:16] == wanted), None) if wanted else None
-            if chosen:
+            times = list(dict.fromkeys(str(s["start_at"])[11:16] for s in normalized_slots))
+            previous = booking.pop("time_options", {})
+            preference = booking.pop("time_preference", None)
+            if isinstance(preference, dict) and not requested.label and not requested.wanted:
+                requested = TimeRequest(**preference)
+            choice = ordinal(n)
+            wanted = requested.wanted
+            if wanted and not requested.label and previous.get("label") in ("عصر", "شب", "بعدازظهر") and re.search(r"ساعت|نیم|ربع", n):
+                hour = int(wanted[:2])
+                if 0 < hour < 12 and ":" not in n:
+                    wanted = f"{hour + 12:02d}" + wanted[2:]
+                    requested = TimeRequest(wanted=wanted)
+            if choice is not None:
+                options = previous.get("times") or []
+                if (options and choice < len(options) and previous.get("day") == booking["day"]
+                        and previous.get("service") == service["id"] and previous.get("staff") == booking.get("staff_id")):
+                    wanted = options[choice]
+                    requested = TimeRequest(wanted=wanted)
+            chosen = next((s for s in normalized_slots if str(s["start_at"])[11:16] == wanted), None)
+            if chosen and not (lookup_request(n) or price_request(n)):
                 booking["start_at"] = chosen["start_at"]
                 booking["staff_id"] = chosen.get("staff_id")
             else:
                 booking["step"] = "time"
+                suggested = requested.shortlist(times)
+                prefix = ""
+                if wanted and chosen:
+                    prefix = f"ساعت {fa_number(wanted)} آزاد است. "
+                elif wanted:
+                    prefix = f"ساعت {fa_number(wanted)} در دسترس نیست. "
+                elif choice is not None:
+                    prefix = "لطفاً از بین ساعت‌های زیر انتخاب کنید. "
+                if not suggested:
+                    prefix += f"برای {fa_number(requested.label)} زمان آزادی پیدا نکردم. این ساعت‌ها خارج از بازهٔ درخواستی‌اند.\n"
+                    suggested = TimeRequest().shortlist(times)
+                booking["time_options"] = {"day": booking["day"], "service": service["id"],
+                                          "staff": booking.get("staff_id"), "times": suggested, "label": requested.label}
                 self.store.set_session(key, state)
-                times = list(dict.fromkeys(str(s["start_at"])[11:16] for s in normalized_slots))
-                return {"answer": ("این ساعت در دسترس نیست. " if wanted else "") + "زمان‌های آزاد:\n" + " · ".join(fa_number(t) for t in times[:18]) + "\nساعت دلخواه را به شکل «۱۰:۳۰» بفرستید؛ زمان تا تأیید نهایی نگه داشته نمی‌شود."}
+                return {"answer": prefix + f"زمان‌های آزاد برای {service['name']}، {jalali_label(booking['day'])}:\n"
+                        + " · ".join(fa_number(t) for t in suggested)
+                        + "\nساعت دلخواهتان را بفرستید یا بگویید «اولی». هنوز نوبتی ثبت نشده است.",
+                        "available_times": suggested, "model_status": "local"}
         own = self._own_customer(telegram_id)
         if own:
             booking.setdefault("name", own["name"])

@@ -1,0 +1,179 @@
+{
+  "name": "Prevent duplicate bookings across n8n runs with SQLite",
+  "nodes": [
+    {
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "id": "c21fd82f-c312-4688-9d8b-6180d25db8ce",
+      "name": "How to run the example",
+      "position": [
+        -540,
+        -120
+      ],
+      "parameters": {
+        "width": 460,
+        "height": 410,
+        "color": 1,
+        "content": "## A booking reply gets lost. Now what?\n\nRun the same request twice and check **created** in the last node. SQLite keeps a single reservation even if the workflow restarts.\n\n1. Download [ledger.py and the guide](https://github.com/ArtinGhorbanian/aionex-reception/tree/main/examples/n8n).\n2. Start `python ledger.py` on the same host as a local n8n process.\n3. Execute twice. Then change only the slot to `slot_B` and try again.\n\nUse the synthetic IDs only. This exercise has no customer data or external calendar."
+      }
+    },
+    {
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "id": "84967453-b321-4668-ade2-e5600b29f755",
+      "name": "Keep the original request ID",
+      "position": [
+        -20,
+        -120
+      ],
+      "parameters": {
+        "width": 470,
+        "height": 410,
+        "color": 7,
+        "content": "## 1. Simulate a retry\n\nKeep the same ID across deliveries. A new execution ID on every run would turn retries into new requests."
+      }
+    },
+    {
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "id": "6fd047cb-dfca-4417-9724-dd5e8848dc6c",
+      "name": "Read the durable outcome",
+      "position": [
+        480,
+        -120
+      ],
+      "parameters": {
+        "width": 480,
+        "height": 410,
+        "color": 7,
+        "content": "## 2. Check the result\n\nThe ledger checks the request and slot in one transaction. If the connection drops, run the same input again. A replay returns the stored outcome."
+      }
+    },
+    {
+      "id": "dd35bb20-bc86-4309-a368-992bef1cc9cc",
+      "name": "Run a booking attempt",
+      "position": [
+        50,
+        70
+      ],
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {}
+    },
+    {
+      "id": "bd9ca76a-b94b-41fd-97df-6ec4796fd6b2",
+      "name": "Choose sample IDs",
+      "position": [
+        270,
+        70
+      ],
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "08c4b50b-5ed1-49f9-a444-1725f60462ca",
+              "name": "request_id",
+              "value": "req_00000001",
+              "type": "string"
+            },
+            {
+              "id": "4b293337-9751-45b1-8643-cd3c8d6038ea",
+              "name": "slot_id",
+              "value": "slot_A",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ce9e30bf-a79c-4654-b705-adabb375415d",
+      "name": "Reserve in SQLite",
+      "position": [
+        550,
+        70
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8768/reserve",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "request_id",
+              "value": "={{ $json.request_id }}"
+            },
+            {
+              "name": "slot_id",
+              "value": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 6000
+        }
+      }
+    },
+    {
+      "id": "fbbc9cec-9987-419c-8624-88fb868e8cff",
+      "name": "Explain the outcome",
+      "position": [
+        775,
+        70
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const {status, replayed} = $json;\nif (typeof replayed !== 'boolean' || !['booked', 'slot_taken', 'key_conflict'].includes(status) || (status === 'key_conflict' && replayed)) {\n  throw new Error('Unrecognized booking response. Check the ledger before continuing.');\n}\nconst next = {\n  booked: replayed ? 'Return the stored result. No new booking.' : 'One sample slot reserved.',\n  slot_taken: 'Offer another slot with a new request ID.',\n  key_conflict: 'Stop. This request ID belongs to another slot.'\n};\nreturn { json: {status, replayed, created: status === 'booked' && !replayed, next: next[status]} };"
+      }
+    }
+  ],
+  "connections": {
+    "Run a booking attempt": {
+      "main": [
+        [
+          {
+            "node": "Choose sample IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose sample IDs": {
+      "main": [
+        [
+          {
+            "node": "Reserve in SQLite",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reserve in SQLite": {
+      "main": [
+        [
+          {
+            "node": "Explain the outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

@@ -634,7 +634,7 @@ def create_app(config=None, *, assistant_factory=None):
     def index():
         return FileResponse(ROOT / 'dashboard' / 'index.html', headers={'Cache-Control': 'no-cache'})
 
-    for filename, content_type in [('app.js', 'application/javascript'), ('style.css', 'text/css'), ('demo.js', 'application/javascript'), ('browser-demo.js', 'application/javascript'), ('demo.css', 'text/css')]:
+    for filename, content_type in [('app.js', 'application/javascript'), ('style.css', 'text/css'), ('demo.js', 'application/javascript'), ('browser-demo.js', 'application/javascript'), ('demo.css', 'text/css'), ('brief.js', 'application/javascript'), ('brief-ui.js', 'application/javascript'), ('brief.css', 'text/css')]:
         def make_static(name, media):
             def static_file():
                 path = ROOT / 'dashboard' / name

@@ -8,11 +8,19 @@ One detail I care about is what happens **between** the offer and the reply. A c
 
 Here it brings up a new quote. The customer has to confirm that version. The same rule protects an appointment that moves while someone is trying to cancel it.
 
+## Start with a question
+
+Try **کوتاهی مو چقدر درمیاد و چقدر طول می‌کشه؟** (“How much is a haircut and how long does it take?”). Then ask **فردا عصر چی؟** (“What about tomorrow evening?”). If you see several choices, reply **دومی** (“the second one”). The receptionist checks the time again before booking. Asking to be notified if a slot opens leaves an existing appointment alone. Waitlist notifications still need a person.
+
+The **گزارش پذیرش** panel lets the desk copy a shift summary or download an eight-row CSV. It covers the seven days through today and lists tomorrow separately. The figures come from the appointment book. Only recorded payments on completed visits count as receipts. Customer names and phone numbers stay out of both exports.
+
+**Using n8n?** [Try the retry exercise](examples/n8n/README.md). Send an identical booking request twice, restart the service and send it again. Change just the request ID to see the difference between a retry and two people competing for the same slot.
+
 ## Try that conversation
 
 Open the [demo on AIONEX](https://aionex-ai.com/demo/) or run the sandbox below. The interface and example conversation are in Persian. Use made-up details.
 
-1. In **گفت‌وگو با منشی، همین‌جا**, accept storage of your sample messages. Send **رزرو کوتاهی برای فردا** (a haircut tomorrow), pick a time and follow the prompts.
+1. In **گفت‌وگو با منشی**, accept storage of your sample messages. Send **رزرو کوتاهی برای فردا** (a haircut tomorrow), pick a time and follow the prompts.
 2. Pause at the booking summary. In the service list, change the price or duration of the haircut. Return to the chat and send the original confirmation.
 3. Look for an updated summary and a new confirmation phrase. Check the calendar before and after sending it. Repeat the same confirmation once more. There should be one appointment.
 
