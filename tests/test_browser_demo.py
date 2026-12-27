@@ -83,6 +83,10 @@ class BrowserDemoTests(TestCase):
             self.assertEqual(self.a.get('/demo/api/customers').json(), [])
             self.assertEqual(self.a.get('/demo/api/appointments').json(), [])
             row_id = chat('تایید نهایی ۲')['actions'][0]['id']
+            repeated = chat('تایید نهایی ۲')
+            self.assertEqual(repeated['actions'], [])
+            self.assertIn('قبلاً با کد', repeated['answer'])
+            self.assertEqual(len(self.a.get('/demo/api/appointments').json()), 1)
             row = self.a.get('/demo/api/appointments').json()[0]
             self.assertEqual(row['price_toman'], 640000)
             self.assertEqual(row['end_at'][11:16], '14:45')
@@ -99,6 +103,12 @@ class BrowserDemoTests(TestCase):
             self.assertEqual(self.a.get('/demo/api/appointments').json()[0]['status'], 'confirmed')
             self.assertEqual(chat('تایید لغو ۲')['actions'], [{'type': 'appointment_cancelled', 'id': row_id}])
             self.assertEqual(self.a.get('/demo/api/appointments').json()[0]['status'], 'cancelled')
+            retry = chat('تایید لغو ۲')
+            self.assertEqual(retry['actions'], [])
+            self.assertIn('قبلاً لغو', retry['answer'])
+            old_booking = chat('تایید نهایی ۲')
+            self.assertEqual(old_booking['actions'], [])
+            self.assertIn('لغو شده', old_booking['answer'])
             self.assertEqual(self.b.get('/demo/api/appointments').json(), [])
 
     def test_storage_measurement_tolerates_disappearing_sqlite_journal(self):

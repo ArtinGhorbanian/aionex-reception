@@ -358,10 +358,22 @@ class Assistant:
         if state.get("booking") or explicit_booking or (selected and self._date(n)):
             booking_text = "" if n in {"/book", "رزرو", "ادامه رزرو", "ادامه نوبت"} else text
             return self._booking(booking_text, key, state, telegram_id, selected)
-        if n in {"تایید", "تایید نهایی", "بله", "اوکی", "باشه"} and state.get("last_appointment_id"):
-            appointment = self.store.get_appointment(state["last_appointment_id"])
+        # Match the actual approved revision. A late reply must not approve
+        # an unrelated change or produce an irrelevant consultation response.
+        receipt = state.get("last_appointment_id")
+        if receipt and (n in {"تایید", "تایید نهایی", "بله", "اوکی", "باشه"}
+                        or n == state.get("last_booking_phrase")):
+            appointment = self._cancel_target(key, receipt, telegram_id)
             if appointment:
-                return {"answer": f"نوبت شما قبلاً با کد {fa_number(appointment['id'])} ثبت شده است. نوبت دیگری ثبت نکردم."}
+                if appointment["status"] == "cancelled":
+                    return {"answer": f"نوبت با کد {fa_number(receipt)} لغو شده است. نوبت تازه‌ای ثبت نکردم."}
+                return {"answer": f"نوبت شما قبلاً با کد {fa_number(receipt)} ثبت شده است. نوبت دیگری ثبت نکردم."}
+            return {"answer": "نوبت تازه‌ای ثبت نکردم. برای بررسی وضعیت، «نوبت‌های من» را بفرستید."}
+        if n == state.get("last_cancel_phrase") and state.get("last_cancelled_id"):
+            row = self._cancel_target(key, state["last_cancelled_id"], telegram_id)
+            if row and row["status"] == "cancelled":
+                return {"answer": f"نوبت با کد {fa_number(row['id'])} قبلاً لغو شده است. نیازی به تأیید دوباره نیست."}
+            return {"answer": "تغییری ندادم. برای بررسی وضعیت، «نوبت‌های من» را بفرستید."}
         if not in_domain(n) and not self.consultation.has_context(state):
             return self.consultation.refusal()
         sources = self.knowledge.search(text, limit=3) if in_domain(n) else []
@@ -452,6 +464,8 @@ class Assistant:
                 if review.get("terms") != appointment_terms(appointment):
                     return self._cancel_preview(key, state, appointment, revision + 1)
                 self.store.cancel_appointment(appointment["id"])
+                state["last_cancelled_id"] = appointment["id"]
+                state["last_cancel_phrase"] = normalize(phrase)
             else:
                 appointment = None
             state.pop("cancel_id", None)
@@ -690,6 +704,10 @@ class Assistant:
     def _record_booking(self, key, state, telegram_id, appointment_id):
         """Persist the receipt on both normal confirmation and replay recovery."""
         state["last_appointment_id"] = appointment_id
+        revision = (state.get("booking") or {}).get("revision", 1)
+        state["last_booking_phrase"] = normalize(confirmation_phrase("تایید نهایی", revision))
+        state.pop("last_cancelled_id", None)
+        state.pop("last_cancel_phrase", None)
         state.pop("booking", None)
         self.store.set_session(key, state)
 
