@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F8F5F1">
+  <title>مدیریت سالن زیبایی</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/flower.svg">
+  <link rel="preload" href="./assets/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./demo.css">
+  <script src="./app.js" defer></script>
+  <script src="./demo.js" defer></script>
+  <script src="./browser-demo.js" defer></script>
+</head>
+<body class="public-demo">
+  <a class="skip-link" href="#main">رفتن به محتوای اصلی</a>
+  <div class="mobile-overlay" id="navOverlay" hidden></div>
+  <aside class="sidebar" id="sidebar" aria-label="منوی اصلی">
+    <a class="brand" href="#overview" aria-label="نمای کلی سالن">
+      <span class="brand-mark" data-icon="flower"></span>
+      <span><strong data-salon-name>سالن زیبایی</strong><small>فضای مدیریت شما</small></span>
+    </a>
+    <button class="icon-button sidebar-close" id="closeNav" aria-label="بستن منو" data-icon="close"></button>
+    <nav class="main-nav" aria-label="بخش‌های مدیریت">
+      <a href="#overview" class="nav-item active" aria-current="page"><span data-icon="overview"></span>نمای کلی</a>
+      <a href="#conversations" class="nav-item"><span data-icon="message"></span>گفت‌وگوها</a>
+      <a href="#leads" class="nav-item"><span data-icon="users"></span>سرنخ‌ها</a>
+      <a href="#sales" class="nav-item"><span data-icon="wallet"></span>فروش آزمایشی</a>
+      <a href="#appointments" class="nav-item"><span data-icon="calendar"></span>دفتر نوبت‌ها<span class="nav-count" id="navCount" hidden></span></a>
+      <a href="#customers" class="nav-item"><span data-icon="users"></span>مشتری‌ها</a>
+      <a href="#services" class="nav-item"><span data-icon="scissors"></span>خدمات سالن</a>
+      <a href="#knowledge" class="nav-item"><span data-icon="book"></span>دانش دستیار</a>
+    </nav>
+    <div class="sidebar-bottom">
+      <a href="#settings" class="nav-item"><span data-icon="settings"></span>تنظیمات و اتصال‌ها</a>
+      <div class="manager-profile"><span class="profile-symbol" data-icon="flower"></span><div><strong>مدیر سالن</strong><small>مدیریت با آرامش</small></div><span data-icon="shield"></span></div>
+    </div>
+  </aside>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-context"><button class="icon-button menu-button" id="menuButton" aria-label="باز کردن منو" aria-expanded="false" aria-controls="sidebar" data-icon="menu"></button><span>مدیریت سالن</span><span class="crumb-divider">/</span><strong id="breadcrumb">نمای کلی</strong></div>
+      <div class="topbar-actions"><span id="topDate" class="top-date"></span><button class="icon-button" id="refreshButton" aria-label="تازه‌سازی اطلاعات" title="تازه‌سازی اطلاعات" data-icon="refresh"></button><button class="icon-button" id="themeButton" aria-label="فعال کردن حالت تیره" title="تغییر روشنایی" data-icon="moon"></button></div>
+    </header>
+    <main id="main" tabindex="-1">
+      <section class="demo-notice" aria-label="حریم خصوصی دموی شما">
+        <div><strong>دموی خصوصی شما</strong><p>اطلاعات این فضا از بازدیدکنندگان دیگر جداست و پس از ۲۴ ساعت منقضی می‌شود. اطلاعات شخصی واقعی وارد نکنید.</p><span id="demoExpiry">در حال بررسی زمان اعتبار…</span></div>
+        <button type="button" class="button button-subtle" id="demoReset">شروع دوباره</button>
+      </section>
+      <div class="demo-connection" role="status" aria-live="polite"><span id="demoLiveStatus">در حال اتصال به دموی شما…</span><button type="button" class="text-link" id="demoRetry" hidden>تلاش دوباره</button></div>
+      <div id="globalError" class="global-error" role="alert" hidden><span id="globalErrorText"></span><button class="button button-small" id="retryButton">تلاش دوباره</button></div>
+      <section id="view-overview" class="view" aria-labelledby="overviewTitle">
+        <section class="demo-start" aria-labelledby="demoStartTitle">
+          <div><h2 id="demoStartTitle">از گفت‌وگو تا ثبت نوبت، خودتان امتحان کنید.</h2><p>همین‌جا به منشی پیام بدهید؛ گفت‌وگو و اطلاعات ثبت‌شده را در داشبورد دنبال کنید.</p><ol><li>چت با منشی در سایت</li><li><a href="#conversations">دیدن گفت‌وگو و سرنخ</a></li><li><a href="#appointments">بررسی نوبت ثبت‌شده</a></li></ol><p id="demoSampleStatus" role="status">برای آشنایی سریع می‌توانید یک مشتری، نوبت و فروش ساختگی اضافه کنید.</p></div>
+          <div class="demo-start-action"><button type="button" class="button button-primary" data-browser-chat><span data-icon="message"></span>چت داخل سایت</button><button type="button" class="button button-subtle" id="demoSampleData">افزودن اطلاعات نمونه</button><button type="button" class="text-link" data-telegram-link>ادامه در تلگرام</button><a href="#services">ویرایش خدمات نمونه</a></div>
+        </section>
+        <div class="page-heading"><div><h1 id="overviewTitle">امروز در سالن شما</h1><p id="overviewSubtitle">نوبت‌ها، مشتری‌ها و دستیار شما؛ همه در یک جا.</p></div><button class="button button-primary" data-open="appointment"><span data-icon="plus"></span>ثبت نوبت</button></div>
+        <div class="stats-strip" aria-label="آمار امروز" id="statsStrip" aria-busy="true">
+          <div class="stat"><div class="stat-label"><span data-icon="calendar"></span>نوبت‌های امروز</div><div class="stat-bottom"><strong id="statAppointments">—</strong><span id="statPending">در حال دریافت</span></div></div>
+          <div class="stat"><div class="stat-label"><span data-icon="check-circle"></span>مراجعه‌های انجام‌شده</div><div class="stat-bottom"><strong id="statCompleted">—</strong><span>از نوبت‌های امروز</span></div></div>
+          <div class="stat"><div class="stat-label"><span data-icon="calendar-next"></span>رزروهای فردا</div><div class="stat-bottom"><strong id="statTomorrow">—</strong><span id="tomorrowLabel">روز بعد</span></div></div>
+          <div class="stat"><div class="stat-label"><span data-icon="wallet"></span>درآمد ثبت‌شدهٔ امروز</div><div class="stat-bottom"><strong id="statRevenue">—</strong><span>تومان</span></div></div>
+        </div>
+
+        <div class="overview-grid">
+          <div class="operations-column">
+            <section class="panel schedule-panel" aria-labelledby="scheduleTitle">
+              <div class="panel-heading"><div><h2 id="scheduleTitle">دفتر نوبت‌ها</h2><p id="scheduleDate">برنامهٔ روز شما</p></div><a class="text-link" href="#appointments">همهٔ نوبت‌ها<span data-icon="arrow-left"></span></a></div>
+              <div class="schedule-toolbar"><div class="segmented" aria-label="انتخاب روز"><button class="selected" data-day="today" aria-pressed="true">امروز</button><button data-day="tomorrow" aria-pressed="false">فردا</button></div><label class="date-control"><span data-icon="calendar"></span><span class="sr-only">تاریخ برنامه</span><input type="date" id="overviewDay" aria-label="تاریخ برنامه"></label></div>
+              <div id="overviewAppointments" class="appointment-list"><div class="loading-state"><span class="spinner"></span>در حال دریافت نوبت‌ها…</div></div>
+              <div class="schedule-footer"><span class="legend-dot"></span><span>نوبت‌های داشبورد و منشی تلگرام در یک دفتر ثبت می‌شوند.</span></div>
+            </section>
+            <section class="week-panel" aria-labelledby="weekTitle"><div class="panel-heading"><div><h2 id="weekTitle">مرور هفت روز گذشته</h2><p>تعداد نوبت‌ها بر اساس اطلاعات ثبت‌شده</p></div><span class="small-icon" data-icon="chart"></span></div><div id="weekChart" class="week-chart" aria-label="نمودار نوبت‌های هفت روز گذشته"><p class="muted">در حال دریافت اطلاعات…</p></div></section>
+          </div>
+
+          <aside class="assistant-column" aria-label="دستیار مدیر">
+            <section class="voice-panel" id="voicePanel" hidden>
+              <div class="voice-top"><span class="voice-badge"><span class="status-dot"></span><span id="voiceStatus">آمادهٔ بررسی اطلاعات</span></span><span class="voice-brand" data-icon="flower"></span></div>
+              <h2>دستیارِ همیشه همراه</h2><p class="voice-description">از نوبت‌های امروز بپرسید.<br>پاسخ را از اطلاعات سالن می‌شنوید.</p>
+              <div class="voice-visual" id="voiceVisual" aria-hidden="true"><div class="voice-orbit orbit-one"></div><div class="voice-orbit orbit-two"></div><div class="voice-core" data-icon="mic"></div><div class="waveform"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+              <button class="button voice-start" id="voiceStart"><span data-icon="mic"></span><span>شروع گفت‌وگوی صوتی</span></button>
+              <div class="voice-active-controls" id="voiceControls" hidden><button class="button voice-mute" id="voiceMute" aria-pressed="false"><span data-icon="mic"></span><span>بی‌صدا</span></button><button class="button voice-end" id="voiceEnd"><span data-icon="phone-off"></span>پایان</button></div>
+              <div class="voice-helper"><span id="voiceHint">میکروفون فقط با انتخاب شما روشن می‌شود.</span><span id="voiceDuration" hidden>۰۰:۰۰</span></div>
+              <section class="voice-transcript" aria-label="متن شنیده‌شده از شما">
+                <div class="voice-transcript-heading"><h3>آنچه از شما شنیدم</h3><button type="button" id="voiceTranscriptEdit" class="voice-transcript-edit" hidden>اصلاح متن</button></div>
+                <p id="voiceTranscriptPreview" aria-live="polite" aria-atomic="true">متن صحبت شما اینجا نمایش داده می‌شود.</p>
+                <div id="voiceTranscriptReview" class="voice-transcript-review" hidden><p id="voiceTranscriptHelp">اگر نام، تاریخ یا بخشی از صحبت درست شنیده نشده، متن را اصلاح و تأیید کنید تا پاسخ بر همان اساس بررسی شود.</p><label for="voiceTranscriptText">متن پرسش شما</label><textarea id="voiceTranscriptText" rows="3" maxlength="2000" aria-describedby="voiceTranscriptHelp"></textarea><div class="voice-review-actions"><button type="button" id="voiceTranscriptSubmit" class="button voice-start">تأیید و دریافت پاسخ</button><button type="button" id="voiceTranscriptCancel" class="button voice-mute">انصراف</button></div></div>
+              </section>
+              <p class="voice-error" id="voiceError" role="alert" hidden></p>
+              <button class="audio-resume" id="audioResume" hidden>پخش پاسخ صوتی</button>
+              <audio id="remoteAudio" autoplay playsinline></audio>
+            </section>
+            <section class="chat-panel" aria-label="گفت‌وگوی متنی با دستیار"><div class="chat-heading"><h3>یا همین‌جا بنویسید</h3><span data-icon="message"></span></div><div class="suggested-questions" id="suggestedQuestions"><button data-question="امروز چند تا مشتری داشتیم؟">امروز چند مشتری داشتیم؟<span data-icon="arrow-left"></span></button><button data-question="برای فردا چند نفر رزرو کردند؟">رزروهای فردا چطور است؟<span data-icon="arrow-left"></span></button></div><div class="chat-messages" id="chatMessages" role="log" aria-live="polite" aria-label="پیام‌های دستیار" hidden></div><form id="chatForm" class="chat-composer"><label class="sr-only" for="chatInput">پرسش از دستیار مدیر</label><textarea id="chatInput" rows="1" maxlength="2000" placeholder="از دستیار خود بپرسید…" required></textarea><button class="chat-send" id="chatSend" aria-label="ارسال پرسش" data-icon="arrow-up" disabled></button></form><p class="grounding-note"><span data-icon="shield"></span>پاسخ‌ها به اطلاعات ثبت‌شده متکی‌اند.</p></section>
+          </aside>
+        </div>
+      </section>
+
+      <section id="view-conversations" class="view" aria-labelledby="conversationsTitle" hidden>
+        <div class="page-heading"><div><h1 id="conversationsTitle">گفت‌وگوهای شما</h1><p>پیام‌های واقعی همین دمو؛ هنگام باز بودن صفحه، هر ۵ ثانیه تازه می‌شوند.</p></div><button type="button" class="button button-primary" data-browser-chat><span data-icon="message"></span>چت داخل سایت</button></div>
+        <div class="conversation-workspace panel">
+          <section class="conversation-sidebar" aria-labelledby="conversationListTitle"><h2 id="conversationListTitle">گفت‌وگوها</h2><div id="conversationList"><p class="demo-loading">در حال دریافت گفت‌وگوها…</p></div></section>
+          <section class="conversation-detail" aria-labelledby="conversationDetailTitle"><div class="conversation-detail-heading"><h2 id="conversationDetailTitle">متن گفت‌وگو</h2><p id="conversationChannel">یک گفت‌وگو را انتخاب کنید.</p></div><div id="conversationMessages" class="conversation-messages" tabindex="0" aria-label="پیام‌های گفت‌وگوی انتخاب‌شده"><div class="empty-state"><h3>گفت‌وگو را همین‌جا شروع کنید.</h3><p>«چت داخل سایت» را انتخاب کنید و یک پیام آزمایشی بفرستید.</p></div></div><p class="conversation-readonly">این بخش سابقهٔ پیام‌ها را نشان می‌دهد؛ برای ادامه، «چت داخل سایت» یا تلگرام را باز کنید.</p></section>
+        </div>
+      </section>
+
+      <section id="view-leads" class="view" aria-labelledby="leadsTitle" hidden>
+        <div class="page-heading"><div><h1 id="leadsTitle">سرنخ‌های همین دمو</h1><p>فقط اطلاعاتی که واقعاً ثبت شده‌اند؛ نام یا علاقهٔ مشتری حدس زده نمی‌شود.</p></div><button type="button" class="button button-primary" data-telegram-link>شروع گفت‌وگو در تلگرام</button></div>
+        <section class="panel"><div class="list-toolbar"><label class="search-input"><span data-icon="search"></span><span class="sr-only">جست‌وجوی سرنخ</span><input id="leadSearch" type="search" placeholder="جست‌وجوی نام یا شمارهٔ آزمایشی"></label><span id="leadCount" class="muted"></span></div><div id="leadList"><p class="demo-loading">در حال دریافت سرنخ‌ها…</p></div></section>
+      </section>
+
+      <section id="view-sales" class="view" aria-labelledby="salesTitle" hidden>
+        <div class="page-heading"><div><h1 id="salesTitle">فروش آزمایشی</h1><p>ثبت دستی برای امتحان کردن گردش کار؛ هیچ پرداخت واقعی انجام نمی‌شود.</p></div><button type="button" class="button button-primary" id="newSale"><span data-icon="plus"></span>ثبت فروش آزمایشی</button></div>
+        <p class="demo-sales-total" id="salesTotal">در حال دریافت فروش‌های ثبت‌شده…</p>
+        <section class="panel" id="saleList"><p class="demo-loading">در حال دریافت اطلاعات…</p></section>
+        <p class="section-note">این مبالغ جدا از مبلغ ثبت‌شدهٔ مراجعه‌ها نمایش داده می‌شوند و به معنی تراکنش بانکی نیستند.</p>
+      </section>
+
+      <section id="view-appointments" class="view" aria-labelledby="appointmentsTitle" hidden>
+        <div class="page-heading"><div><h1 id="appointmentsTitle">تقویم و دفتر نوبت‌ها</h1><p>یک تقویم شمسی برای تمام نوبت‌های سالن؛ بدون نیاز به ورود به حساب دیگر.</p></div><button class="button button-primary" data-open="appointment"><span data-icon="plus"></span>ثبت نوبت</button></div>
+        <div class="appointments-workspace">
+          <section class="panel calendar-panel" aria-labelledby="calendarMonthTitle">
+            <div class="calendar-heading"><div><h2 id="calendarMonthTitle" aria-live="polite">تقویم سالن</h2><p>یک روز را برای دیدن نوبت‌هایش انتخاب کنید.</p></div><div class="calendar-month-nav"><button type="button" class="icon-button" id="calendarPrevious" aria-label="ماه قبل" title="ماه قبل" disabled><span data-icon="chevron-right"></span></button><button type="button" class="icon-button" id="calendarNext" aria-label="ماه بعد" title="ماه بعد" disabled><span data-icon="chevron-left"></span></button></div></div>
+            <div class="calendar-actions"><button type="button" id="calendarToday" class="button button-small button-subtle">این ماه</button><button type="button" id="calendarExport" class="button button-small button-subtle" disabled><span data-icon="download"></span>دریافت تقویم</button></div>
+            <div id="calendarError" class="calendar-error" role="alert" hidden><span id="calendarErrorText"></span><button type="button" class="button button-small button-subtle" id="calendarRetry">تلاش دوباره</button></div>
+            <div id="monthCalendar" class="month-calendar" role="grid" aria-labelledby="calendarMonthTitle" aria-describedby="calendarKeyboardHint" aria-busy="true"><div class="loading-state"><span class="spinner"></span>در حال دریافت تقویم…</div></div>
+            <div class="calendar-legend"><span><i class="calendar-key appointment-key"></i>نوبت ثبت‌شده</span><span><i class="calendar-key blocked-key"></i>زمان مسدود</span><span>دورخط روز جاری</span></div>
+            <p id="calendarKeyboardHint" class="sr-only">برای جابه‌جایی بین روزها از کلیدهای جهت‌دار و برای تغییر ماه از Page Up و Page Down استفاده کنید. با Enter یا فاصله نوبت‌های روز را ببینید.</p>
+          </section>
+          <section class="panel daily-schedule" aria-labelledby="dailyScheduleTitle"><div class="panel-heading"><div><h2 id="dailyScheduleTitle">برنامهٔ روز انتخاب‌شده</h2><p id="appointmentDayLabel"></p></div><span class="small-icon" data-icon="calendar"></span></div><div class="list-toolbar"><label class="field compact-field">انتخاب تاریخ<input id="appointmentsDay" type="date"></label><button class="button button-subtle" id="appointmentsToday">امروز</button></div><div class="appointment-list" id="allAppointments"></div></section>
+        </div>
+        <p class="section-note"><span data-icon="shield"></span>نوبت‌ها در همین برنامه ثبت می‌شوند. فایل تقویم برای نگهداری یا وارد کردن در تقویم دلخواه شما قابل دریافت است.</p>
+      </section>
+
+      <section id="view-customers" class="view" aria-labelledby="customersTitle" hidden><div class="page-heading"><div><h1 id="customersTitle">مشتری‌های سالن</h1><p>اطلاعات تماس و سابقهٔ مراجعه‌ها، مرتب و در دسترس.</p></div><button class="button button-primary" data-open="customer"><span data-icon="plus"></span>افزودن مشتری</button></div><section class="panel"><div class="list-toolbar"><label class="search-input"><span data-icon="search"></span><span class="sr-only">جست‌وجوی مشتری</span><input id="customerSearch" type="search" placeholder="نام یا شمارهٔ تماس مشتری…"></label><span class="muted" id="customerCount"></span></div><div id="customerList"></div></section></section>
+
+      <section id="view-services" class="view" aria-labelledby="servicesTitle" hidden><div class="page-heading"><div><h1 id="servicesTitle">خدمات سالن</h1><p>قیمت و زمان خدمات؛ مرجع مشترک شما و منشی سالن.</p></div><button class="button button-primary" data-open="service"><span data-icon="plus"></span>افزودن خدمت</button></div><section class="panel"><div id="serviceList"></div></section><p class="section-note"><span data-icon="info"></span>منشی فقط خدمات و قیمت‌هایی را پیشنهاد می‌دهد که اینجا ثبت کرده‌اید.</p></section>
+
+      <section id="view-knowledge" class="view" aria-labelledby="knowledgeTitle" hidden><div class="page-heading"><div><h1 id="knowledgeTitle">دانش دستیار شما</h1><p>قوانین و اطلاعات تأییدشدهٔ سالن را به دستیار معرفی کنید.</p></div></div><div class="knowledge-layout"><section class="panel"><div class="panel-heading"><div><h2>منابع سالن</h2><p>مبنای پاسخ‌گویی منشی به مشتری‌ها</p></div><span data-icon="book" class="small-icon"></span></div><div id="knowledgeList"></div></section><section class="panel knowledge-add"><h2>افزودن اطلاعات</h2><p class="muted">مثلاً شرایط لغو نوبت، نشانی سالن یا مراقبت‌های پس از خدمات.</p><form id="knowledgeForm"><label class="field">عنوان منبع<input name="name" required maxlength="160" placeholder="مثلاً قوانین رزرو سالن"></label><label class="field">متن تأییدشده<textarea name="text" rows="6" required minlength="20" maxlength="100000" placeholder="اطلاعاتی که دستیار اجازه دارد به مشتری بگوید…"></textarea></label><p class="form-error" role="alert" hidden></p><button class="button button-primary" type="submit"><span data-icon="plus"></span>افزودن به دانش دستیار</button></form><div class="upload-divider"><span>یا فایل بارگذاری کنید</span></div><form id="uploadForm"><label class="file-drop"><span data-icon="upload"></span><strong>انتخاب فایل دانش سالن</strong><span>متن، Markdown، PDF، CSV یا JSON · تا ۸ مگابایت</span><input id="knowledgeFile" name="file" type="file" accept=".txt,.md,.pdf,.csv,.json" required></label><p class="form-error" role="alert" hidden></p><button class="button button-subtle full-width" type="submit" id="uploadButton" disabled>بارگذاری فایل</button></form></section></div><div class="training-note"><span data-icon="shield"></span><div><h3>دستیار بر پایهٔ منابع شما پاسخ می‌دهد</h3><p>افزودن منابع، دانش قابل جست‌وجوی دستیار را به‌روز می‌کند. وضعیت آموزش اختصاصی مدل در تنظیمات جداگانه نمایش داده می‌شود.</p></div></div></section>
+
+      <section id="view-settings" class="view" aria-labelledby="settingsTitle" hidden><div class="page-heading"><div><h1 id="settingsTitle">تنظیمات و اتصال‌ها</h1><p>هویت سالن، ساعت کاری و وضعیت منشی را مدیریت کنید.</p></div></div><div class="settings-layout"><section class="panel settings-panel"><h2>اطلاعات سالن</h2><form id="settingsForm"><label class="field">نام سالن<input name="salon_name" required maxlength="100" placeholder="سالن زیبایی"></label><div class="form-grid"><label class="field">تلفن سالن<input name="phone" type="tel" maxlength="30" placeholder="شمارهٔ تماس سالن"></label><label class="field">نشانی سالن<input name="address" maxlength="500" placeholder="نشانی برای راهنمایی مشتری"></label></div><div class="form-grid"><label class="field">شروع ساعت کاری<input name="opening_time" type="time" required></label><label class="field">پایان ساعت کاری<input name="closing_time" type="time" required></label></div><p class="field-hint">زمان‌ها بر اساس ساعت تهران هستند. ساعت‌ها و روزهای اولیه، پیشنهادی‌اند.</p><fieldset class="weekday-field"><legend>روزهای کاری سالن</legend><div id="workDays" class="weekday-options"></div></fieldset><label class="check-field"><input type="checkbox" name="business_hours_confirmed"><span>ساعت‌ها و روزهای کاری بالا را برای رزرو مشتری‌ها تأیید می‌کنم.</span></label><p class="field-hint">منشی تلگرام پس از تأیید برنامهٔ کاری شما می‌تواند نوبت ثبت کند.</p><p class="form-error" role="alert" hidden></p><button class="button button-primary" type="submit">ذخیرهٔ تنظیمات</button></form></section><section class="panel settings-panel"><h2>اتصال‌های سالن</h2><label class="field" id="telegramUnifiedField" hidden>حساب منشی یکپارچهٔ تلگرام<input id="telegramIdentity" type="text" readonly dir="auto" aria-describedby="telegramSourceHint" value="بات یکپارچهٔ سالن"></label><label class="field" id="telegramSourceField" hidden>حساب منشی تلگرام<select name="telegram_source" id="telegramSource" form="settingsForm" aria-describedby="telegramSourceHint"><option value="sales_assistant">بات فروش</option><option value="appointment_scheduler">بات رزرو</option><option value="clinic_assistant">دستیار کلینیک</option><option value="sales_mentor">مربی فروش</option></select></label><p class="field-hint" id="telegramSourceHint">در حال بررسی حساب منشی تلگرام…</p><div id="integrationList" class="integration-list"></div><div class="integration-actions"><button id="telegramStart" class="button button-subtle"><span data-icon="play"></span>روشن کردن منشی تلگرام</button><button id="telegramStop" class="button button-subtle" hidden><span data-icon="stop"></span>توقف منشی تلگرام</button><button id="calendarSync" class="button button-subtle"><span data-icon="refresh"></span>تازه‌سازی تقویم</button><a href="#appointments" class="button button-subtle"><span data-icon="calendar"></span>باز کردن تقویم سالن</a></div><p class="field-hint" id="integrationHint"></p></section></div><section class="panel training-status"><div><h2>آموزش اختصاصی مدل</h2><p id="trainingStatus">در حال بررسی وضعیت آموزش…</p></div><span class="status-tag neutral" id="trainingBadge">در حال بررسی</span></section></section>
+      <footer class="page-footer"><span data-salon-name>سالن زیبایی</span><span>جزئیات مرتب، روزی آرام‌تر.</span><span id="lastUpdated"></span></footer>
+    </main>
+  </div>
+  <dialog id="actionDialog" class="action-dialog"><div class="dialog-heading"><h2 id="dialogTitle"></h2><button type="button" class="icon-button" id="closeDialog" aria-label="بستن پنجره" data-icon="close"></button></div><div id="dialogContent"></div></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

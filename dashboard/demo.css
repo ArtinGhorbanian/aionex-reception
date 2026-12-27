@@ -1,0 +1,98 @@
+/* Private demo extensions; incumbent salon tokens and self-hosted Vazirmatn stay authoritative. */
+.browser-demo-chat {padding:24px;margin-bottom:28px;scroll-margin-top:90px}
+.browser-chat-heading {display:flex;align-items:start;justify-content:space-between;gap:20px}
+.browser-chat-heading h2 {font-size:22px;line-height:1.6}
+.browser-chat-heading p {color:var(--muted);margin-top:8px;max-width:65ch}
+.browser-chat-heading .status-tag {white-space:nowrap}
+.browser-chat-messages {max-height:320px;overflow-y:auto;padding:16px 0;overscroll-behavior:contain}
+.browser-chat-messages .demo-message {max-width:90%;margin-bottom:12px}
+.browser-chat-prompts {display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.browser-demo-chat .chat-composer {display:flex;align-items:end;gap:12px;padding:12px 0;border:0}
+.browser-demo-chat textarea {flex:1;min-width:0;min-height:64px;font-size:16px}
+.browser-demo-chat .demo-consent {font-size:13px;max-width:75ch}
+.public-demo .persian-date-input {font-size:16px;direction:ltr;text-align:center;min-height:44px;max-width:100%;width:150px}
+.public-demo .field .persian-date-input {width:100%}
+@media(max-width:600px){.browser-demo-chat{padding:18px}.browser-chat-heading{display:block}.browser-chat-heading .status-tag{display:inline-flex;margin-top:12px}.browser-chat-heading h2{font-size:20px}.browser-chat-messages .demo-message{max-width:100%}.browser-demo-chat .chat-composer{flex-wrap:wrap}.browser-demo-chat textarea{flex-basis:100%}.browser-demo-chat .chat-composer button{width:100%}}
+.public-demo {font-size:14px;line-height:1.8}
+.public-demo [hidden] {display:none!important}
+.public-demo .sidebar {overflow-y:auto}
+.public-demo .brand {padding-bottom:24px}
+.public-demo .nav-item {min-height:44px;font-size:13px}
+.public-demo .button,.public-demo .icon-button,.public-demo .row-actions button {min-height:44px}
+.public-demo .icon-button {min-width:44px}
+.public-demo .field input,.public-demo .field select,.public-demo .field textarea,.public-demo .search-input input {font-size:16px;min-height:44px}
+.public-demo .field,.public-demo .check-field,.public-demo .field-hint {font-size:13px}
+.public-demo #voicePanel,.public-demo #telegramStart,.public-demo #telegramStop,.public-demo #telegramUnifiedField,.public-demo #telegramSourceField {display:none!important}
+.public-demo :is(p,td,strong,span) {overflow-wrap:anywhere}
+.demo-notice {display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 20px;background:var(--inset);border-radius:var(--radius);margin-bottom:8px}
+.demo-notice>div {display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 16px}
+.demo-notice p {order:2;flex-basis:100%}
+.demo-notice strong {font-size:16px;font-weight:650}
+.demo-notice p {font-size:13px;margin:4px 0;color:var(--text)}
+.demo-notice #demoExpiry {font-size:12px;color:var(--muted)}
+.demo-notice .button {flex-shrink:0;white-space:nowrap}
+.demo-connection {display:flex;gap:16px;align-items:center;min-height:36px;margin-bottom:12px;font-size:12px;color:var(--muted)}
+#demoLiveStatus[data-state=error] {color:var(--danger)}
+.demo-start {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-items:center;border-bottom:1px solid var(--border);padding:4px 0 24px;margin-bottom:24px}
+.demo-start h2 {font-size:25px;line-height:1.6;font-weight:650}
+.demo-start p {font-size:14px;margin-top:10px;max-width:65ch;color:var(--muted)}
+.demo-start ol {display:flex;flex-wrap:wrap;gap:8px 24px;list-style-position:inside;margin:12px 0 0;padding:0;font-size:13px}
+.demo-start a {color:var(--primary);text-underline-offset:4px}
+.demo-start-action {display:flex;flex-direction:column;align-items:center;gap:10px}
+.demo-start-action .button {font-size:15px;min-height:52px;padding-inline:24px}
+.demo-start-action>span,.demo-start-action>a {font-size:12px}
+.demo-telegram-status {font-size:12px!important}
+.demo-seed-notice {font-size:13px;line-height:1.9;padding:16px 20px;margin:0 0 20px;background:var(--inset);border-radius:8px}
+.demo-assistant-note {padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:16px}
+.demo-assistant-note h2 {font-size:18px;font-weight:650}
+.demo-assistant-note p {font-size:13px;color:var(--muted);margin-top:8px}
+.public-demo .chat-panel {padding:0;margin-top:0}
+.public-demo .chat-heading h3 {font-size:16px}
+.public-demo .chat-composer textarea {font-size:16px;min-height:48px}
+.public-demo .chat-send {width:44px;min-width:44px;min-height:44px}
+.public-demo .chat-message {font-size:14px}
+.public-demo .suggested-questions button {font-size:13px;min-height:44px}
+.demo-chat-consent {margin:16px 0}
+.demo-privacy {font-size:13px!important;line-height:1.9;color:var(--muted);margin-bottom:12px}
+.demo-consent {display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-size:13px;line-height:1.9;min-height:44px;margin:12px 0 20px}
+.demo-consent input {width:20px;height:20px;min-height:20px!important;flex:none;margin-top:3px;accent-color:var(--primary)}
+.demo-form-privacy {border-top:1px solid var(--border);padding-top:16px;margin-top:20px}
+#demoTelegramReady {display:flex;flex-direction:column;gap:16px}
+.conversation-workspace {display:grid;grid-template-columns:300px minmax(0,1fr);min-height:560px;overflow:hidden}
+.conversation-sidebar {min-width:0;border-inline-end:1px solid var(--border)}
+.conversation-sidebar>h2 {font-size:17px;padding:20px;margin:0;border-bottom:1px solid var(--border)}
+#conversationList {max-height:650px;overflow-y:auto}
+.conversation-item {width:100%;background:transparent;display:flex;flex-direction:column;align-items:stretch;text-align:start;gap:6px;border:0;border-bottom:1px solid var(--border);border-radius:0;padding:18px 20px;min-height:100px;color:var(--text)}
+.conversation-item:hover {background:var(--inset)}
+.conversation-item.selected {background:var(--rose)}
+.conversation-item:focus-visible {outline-offset:-4px}
+.conversation-item-title {font-size:14px;font-weight:650}
+.conversation-preview {font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted)}
+.conversation-meta {font-size:11px;color:var(--muted)}
+.conversation-detail {min-width:0;display:flex;flex-direction:column}
+.conversation-detail-heading {padding:20px 24px;border-bottom:1px solid var(--border)}
+.conversation-detail-heading h2 {font-size:19px}
+.conversation-detail-heading p {font-size:12px;color:var(--muted);margin-top:4px}
+.conversation-messages {padding:24px;max-height:600px;min-height:350px;overflow-y:auto;display:flex;flex-direction:column;gap:20px;flex:1;scrollbar-gutter:stable}
+.demo-message {max-width:88%;padding:16px 20px;background:var(--inset);border-radius:12px;align-self:flex-start;min-width:120px}
+.demo-message.assistant {background:var(--rose);align-self:flex-end}
+.demo-message-heading {display:flex;justify-content:space-between;align-items:baseline;gap:24px;margin-bottom:6px;font-size:12px}
+.demo-message-heading time {font-size:11px;color:var(--muted)}
+.demo-message p {font-size:15px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere}
+.conversation-readonly {padding:14px 24px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)}
+.demo-loading {padding:32px;color:var(--muted);font-size:14px}
+.demo-row-actions {display:flex;flex-wrap:wrap;gap:8px}
+.demo-sales-total {font-size:15px;margin:0 0 20px}
+.public-demo .data-table td {font-size:13px;overflow-wrap:anywhere;max-width:300px}
+.public-demo .data-table .cell-primary {font-size:14px}
+.public-demo .data-table th {font-size:12px}
+.public-demo .empty-state p {font-size:14px;line-height:1.9}
+.public-demo .empty-state h3 {font-size:18px}
+.demo-staff-panel {margin-top:24px;padding:24px}
+.demo-staff-panel h2 {font-size:20px;margin-bottom:16px}
+.demo-staff-row {display:flex;gap:16px;align-items:center;justify-content:space-between;border-top:1px solid var(--border);padding:16px 0}
+.demo-staff-row span {font-size:14px}
+@media(max-width:1050px){.public-demo .sidebar {width:250px}.public-demo .sidebar .brand {padding-top:48px;padding-bottom:24px}.demo-start {gap:20px}.demo-start h2 {font-size:23px}.conversation-workspace {grid-template-columns:260px minmax(0,1fr)}}
+@media(max-width:780px){.demo-notice {gap:16px;padding:18px}.demo-start {grid-template-columns:1fr}.demo-start h2 {max-width:none}.demo-start-action {align-items:flex-start}.demo-start ol {gap:12px;flex-direction:column}.conversation-workspace {grid-template-columns:1fr}.conversation-sidebar {border-inline-end:0;border-bottom:1px solid var(--border)}#conversationList {max-height:230px}.conversation-item {padding:16px 20px;min-height:90px}.conversation-messages {max-height:560px}.public-demo .page-heading p {font-size:13px;max-width:60ch}.public-demo .assistant-column {display:block}.demo-assistant-note {margin-top:16px}}
+@media(max-width:450px){.demo-notice {align-items:flex-start;flex-direction:column;gap:12px}.demo-notice p {font-size:13px}.demo-notice .button {min-height:44px;font-size:13px}.demo-start {padding-bottom:24px;margin-bottom:24px}.demo-start h2 {font-size:22px}.demo-start p {font-size:14px}.demo-start-action {width:100%}.demo-start-action .button {width:100%}.public-demo .page-heading {flex-wrap:wrap}.public-demo .page-heading .button {font-size:13px;min-height:44px}.public-demo .page-heading h1 {font-size:25px}.public-demo .page-heading p {font-size:13px;max-width:none}.conversation-detail-heading {padding:18px}.conversation-messages {padding:18px;gap:16px}.demo-message {max-width:96%;padding:14px 16px}.demo-message-heading {gap:12px;flex-wrap:wrap}.demo-message p {font-size:15px}.conversation-readonly {padding:14px 18px}.public-demo .data-table.mobile-cards td:before {font-size:12px}.public-demo .data-table.mobile-cards td {font-size:14px}.public-demo .data-table.mobile-cards .cell-primary {font-size:15px}.public-demo .date-control input {font-size:13px}.public-demo .dialog-heading h2 {font-size:19px}.public-demo .dialog-description {font-size:14px}.demo-row-actions .button {font-size:13px}.public-demo .weekday-options label {min-height:44px;font-size:13px}.public-demo .voice-panel {display:none!important}}
+@media(prefers-reduced-motion:reduce){.public-demo .spinner {animation:none}.public-demo .conversation-item {transition:none}.public-demo * {scroll-behavior:auto}}
