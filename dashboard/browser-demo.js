@@ -12,6 +12,7 @@
     <div><h2 id="browserChatTitle">گفت‌وگو با منشی</h2><p>مثل یک مشتری پیام بدهید. اینجا همهٔ نوبت‌ها آزمایشی‌اند.</p></div></div>
     <div id="browserChatMessages" class="browser-chat-messages" role="log" tabindex="0" aria-label="پیام‌های شما و منشی" aria-live="polite"></div>
     <div class="browser-chat-prompts" id="suggestions" role="group" aria-label="پیشنهاد برای پیام بعدی"></div>
+    <div id="watchStatus" class="browser-chat-prompts" role="group" aria-label="مدیریت اعلان‌های انتظار" hidden><button type="button" class="button button-small" data-browser-prompt="اعلان‌های من">اعلان‌های فعال</button><button type="button" class="button button-small" data-browser-prompt="لغو اعلان">لغو همهٔ اعلان‌ها</button></div>
     <form id="browserChatForm"><div class="chat-composer"><label class="sr-only" for="browserChatInput">پیام به منشی</label><textarea id="browserChatInput" rows="1" maxlength="2000" required placeholder="پیام خود را بنویسید…" dir="auto"></textarea><button type="submit" class="button button-primary" id="browserChatSend">ارسال</button></div>
     <label class="demo-consent"><input id="browserChatConsent" type="checkbox" required><span>با ذخیرهٔ پیام‌های آزمایشی تا ۲۴ ساعت موافقم. پیام این چت به مدل بیرونی ارسال نمی‌شود.</span></label>
     <p id="browserChatError" class="form-error" role="alert" hidden></p><p id="browserChatStatus" class="field-hint" role="status"></p></form>`;
@@ -38,9 +39,14 @@
     requestAnimationFrame(() => {section.scrollIntoView({block:'start'});input.focus({preventScroll:true});});
   }
   function nextSteps(answer, availableTimes){
+    if(/^(اعلان فعال است|اعلان‌های فعال شما)/.test(answer))return [['نوبت‌های من','نوبت‌های من']];
+    const code=answer.match(/«تایید اعلان [۰-۹0-9]{5}»/u);
+    if(code)return [['تأیید اعلان',code[0].slice(1,-1)],['انصراف','انصراف']];
+    const wait=answer.includes('«خبرم کن»');
+    if(wait && !availableTimes?.length)return [['خبرم کن','خبرم کن'],['انصراف','انصراف']];
     if(availableTimes?.length){
       const picks=availableTimes.slice(0,6).map(t=>[t.replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[n]),t]);
-      return [...picks,['انصراف','انصراف']];
+      return [...(wait?[['خبرم کن','خبرم کن']]:[]),...picks,['انصراف','انصراف']];
     }
     const confirm=answer.match(/«(تایید (?:نهایی|لغو)(?: [۰-۹0-9]+)?)»/u);
     if(confirm) return [[confirm[1],confirm[1]],['انصراف','انصراف']];
@@ -92,6 +98,10 @@
       if(turn!==current)return;
       if(input.value===snapshot)input.value='';
       const old=Array.from(log.querySelectorAll('article')).map(a=>({role:a.classList.contains('user')?'user':'assistant',content:a.querySelector('p').textContent}));
+      if(typeof data.watch_active==='boolean'){
+        watchGeneration++;
+        showWatch(data.watch_active);
+      }
       render([...old.slice(-48),{role:'user',content:message},{role:'assistant',content:data.answer}],data.available_times);
       $('browserChatStatus').textContent='پاسخ آماده است.';
       if(data.actions?.length)salon.loadView().catch(()=>{
@@ -181,15 +191,56 @@
   observer.observe($('dialogContent'), {childList:true,subtree:true});
   document.addEventListener('click',()=>requestAnimationFrame(syncDates));
   document.addEventListener('change',()=>requestAnimationFrame(syncDates));
-  window.addEventListener('salon-ready',()=>{controls();syncDates();history().catch(()=>{});});
+  let watchTimer, watchGeneration=0, watching=false, lastAlert=0;
+  function showWatch(enabled){
+    watching=enabled;
+    $('watchStatus').hidden=!enabled;
+    clearTimeout(watchTimer);
+    if(watching && !document.hidden) watchTimer=setTimeout(checkWatch,7000);
+  }
+  async function checkWatch(){
+    if(!watching || document.hidden)return;
+    const generation=watchGeneration;
+    try{
+      if(!busy && navigator.onLine && salon.state.ready){
+        const info=await api('/api/demo/alerts');
+        if(generation!==watchGeneration || busy)return;
+        if(info.last_alert>lastAlert){
+          const saved=turn;
+          const data=await api('/api/conversations/customer%3Ademo-customer');
+          if(generation!==watchGeneration||busy||saved!==turn)return;
+          render(data.messages);
+          lastAlert=info.last_alert;
+          $('browserChatStatus').textContent='پیام تازه دربارهٔ وقت آزاد را ببینید.';
+          if(salon.state.view!=='overview')toast('وقت آزاد پیدا شد. پیام منشی را در نمای کلی ببینید.');
+        }
+        showWatch(info.watch_active);
+      }
+    }catch{
+      if(generation===watchGeneration&&!busy)$('browserChatStatus').textContent='بررسی اعلان‌ها دوباره انجام می‌شود.';
+    }finally{
+      if(generation===watchGeneration)showWatch(watching);
+    }
+  }
+  function bootChat(){
+    watchGeneration++;
+    lastAlert=salon.state.demo?.last_alert || 0;
+    showWatch(Boolean(salon.state.demo?.watch_active));
+    controls();syncDates();history().catch(()=>{});
+  }
+  document.addEventListener('visibilitychange',()=>{
+    clearTimeout(watchTimer);
+    if(!document.hidden && watching)checkWatch();
+  });
+  window.addEventListener('salon-ready',bootChat);
   window.addEventListener('salon-view',()=>requestAnimationFrame(syncDates));
-  window.addEventListener('salon-session-expired',()=>{turn++;busy=false;welcome();controls();});
+  window.addEventListener('salon-session-expired',()=>{turn++;watchGeneration++;showWatch(false);busy=false;welcome();controls();});
   window.addEventListener('salon-session-cleared',()=>{
-    turn++;busy=false;welcome();controls();
+    turn++;watchGeneration++;showWatch(false);busy=false;welcome();controls();
     $('browserChatConsent').checked=false; $('browserChatInput').value='';
     $('browserChatError').hidden=true; $('browserChatStatus').textContent='';
     sample.disabled=false; sample.textContent='افزودن اطلاعات نمونه'; $('demoSampleStatus').textContent='';
   });
   window.addEventListener('online',controls);window.addEventListener('offline',controls);
-  controls();syncDates();if(salon.state.ready)history().catch(()=>{});
+  controls();syncDates();if(salon.state.ready)bootChat();
 })();

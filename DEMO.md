@@ -27,6 +27,19 @@ Open [the local dashboard](http://127.0.0.1:8767/demo/). In **گفت‌وگو ب
 
 Press Ctrl+C to stop the server. Sessions last 24 hours. Use **شروع دوباره** to reset the current visitor. The SQLite files under `state/public-demo/` belong to this installation. Keep them out of source control and use fictional details.
 
+## Waitlist alerts
+
+In v1.2.0 the main browser chat can tell you when a slot opens. No bot or API key is required.
+
+1. In a fresh session, send **رزرو کوتاهی برای فردا ساعت ۱۶**. Complete the booking and keep the appointment ID. If you choose a different time, use that time in the next message.
+2. Send **اگر فردا ساعت ۱۶ برای کوتاهی خالی شد خبرم کن**. Review the date and time, then tap **تأیید اعلان** or send the displayed confirmation phrase with its five-digit code within 10 minutes. An already open slot gets an immediate answer instead of an alert.
+3. Check **اعلان‌های من**. Your appointment should still be booked. To release it, send **لغو نوبت کد** followed by the appointment ID from step 1 and confirm the cancellation. The alert code is separate.
+4. Leave the tab visible. Look for one **وقت آزاد پیدا شد** message in the chat history. Reload to check that it appears only once. Anyone with access to that calendar can still book the opening.
+
+The demo checks availability about every six seconds. A visible tab with active alerts checks for messages about every seven seconds. Allow both checks to run. The server can add a message while the tab is closed. Return to the same session before it expires to read it. Resetting the demo ends the test.
+
+To try opting out, repeat through step 2 and send **لغو اعلان** before releasing the slot. This stops all alerts in that chat without changing the booking. Browser and private Telegram alerts stay in the chat where you confirmed them.
+
 ## Optional integrations
 
 The server reads process environment variables at startup. It does not import a .env file. Use your own credentials and restart after changing them. Keep tokens out of the dashboard, source code and screenshots.

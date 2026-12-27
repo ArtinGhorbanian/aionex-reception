@@ -177,3 +177,5 @@
   .demo-extras a{margin-inline-start:0}
 }
 @media(prefers-reduced-motion:no-preference){.browser-chat-messages article:last-child{animation:arrival .19s ease-out}@keyframes arrival{from{opacity:.55;transform:translateY(4px)}}}
+#watchStatus[hidden]{display:none}
+#watchStatus{margin-block:0 .5rem;flex-wrap:wrap}

@@ -167,8 +167,13 @@ def create_app(config=None, start_bot=False):
             except ValueError:
                 # Keep the dashboard available to inspect and retry a failed connection.
                 pass
-        yield
-        await app.state.telegram.stop()
+        watcher = asyncio.create_task(telegram.watch_loop(), name='waitlist')
+        try:
+            yield
+        finally:
+            watcher.cancel()
+            await asyncio.gather(watcher, return_exceptions=True)
+            await app.state.telegram.stop()
 
     app = FastAPI(title='مدیریت سالن زیبایی', docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.config = config

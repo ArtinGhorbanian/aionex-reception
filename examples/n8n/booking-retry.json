@@ -46,7 +46,7 @@
         "width": 480,
         "height": 410,
         "color": 7,
-        "content": "## 2. Check the result\n\nThe ledger checks the request and slot in one transaction. If the connection drops, run the same input again. A replay returns the stored outcome."
+        "content": "## 2. Check the result\n\nIf the first call fails, the HTTP node retries once with the same IDs. A replay returns the stored decision. If both calls fail, check again with the same IDs."
       }
     },
     {
@@ -98,6 +98,9 @@
       ],
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
       "parameters": {
         "method": "POST",
         "url": "http://127.0.0.1:8768/reserve",

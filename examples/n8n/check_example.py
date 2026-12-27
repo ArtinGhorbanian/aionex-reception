@@ -9,9 +9,10 @@ import subprocess
 import tempfile
 import threading
 import unittest
+from unittest.mock import Mock
 from uuid import UUID
 
-from ledger import initialize, reserve, server
+from ledger import Handler, initialize, reserve, server
 
 
 ROOT = Path(__file__).resolve().parent
@@ -50,7 +51,7 @@ def verdict(item):
 
 class BookingExample(unittest.TestCase):
     def setUp(self):
-        scratch = tempfile.TemporaryDirectory(dir=ROOT)
+        scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.path = Path(scratch.name) / "scratch.sqlite3"
 
@@ -79,11 +80,26 @@ class BookingExample(unittest.TestCase):
             for a, b in zip(NODES, NODES[1:])
         })
         http = HTTP["parameters"]
+        self.assertIs(HTTP["retryOnFail"], True)
+        self.assertEqual((HTTP["maxTries"], HTTP["waitBetweenTries"], http["options"]["timeout"]),
+                         (2, 1000, 6000))
         self.assertEqual(http["url"], "http://127.0.0.1:8768/reserve")
         self.assertEqual((http["method"], http["sendBody"], http["contentType"]), ("POST", True, "json"))
         self.assertEqual(http["bodyParameters"]["parameters"], [
             {"name": key, "value": "={{ $json." + key + " }}"} for key in ("request_id", "slot_id")
         ])
+
+    def test_reply_lost_after_commit(self):
+        initialize(self.path)
+        handler = Handler.__new__(Handler)
+        handler.requestline = "POST /reserve HTTP/1.1"
+        handler.request_version = "HTTP/1.1"
+        handler.wfile = Mock()
+        handler.wfile.write.side_effect = [None, BrokenPipeError()]
+        handler.reply(200, reserve(self.path, SAMPLE))
+        self.assertTrue(handler.close_connection)
+        self.assertEqual(handler.wfile.write.call_count, 2)
+        self.assertEqual(reserve(self.path, SAMPLE), {"status": "booked", "replayed": True})
 
     def test_restart_and_replay_through_http_and_javascript(self):
         with running(self.path) as port:

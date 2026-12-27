@@ -210,7 +210,7 @@
   function schedulePoll(delay=5000) {clearTimeout(demo.timer);if(!document.hidden&&!demo.expired) demo.timer=setTimeout(poll,delay);}
   async function poll() {
     if(document.hidden||!navigator.onLine||demo.expired)return;
-    if(demo.busy||!salon.state.ready||$('actionDialog').open){schedulePoll();return;}
+    if(demo.busy||!salon.state.ready||$('actionDialog').open||$('browserChatForm')?.getAttribute('aria-busy')==='true'){schedulePoll();return;}
     const active=salon.state.view;
     if(!['overview','appointments','conversations','leads','sales'].includes(active)){schedulePoll();return;}
     demo.busy=true;const controller=new AbortController();demo.controller=controller;

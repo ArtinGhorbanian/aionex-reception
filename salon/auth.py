@@ -33,6 +33,7 @@ _RECEPTION_ROUTES = (
     ('GET', r'/api/desk/closures'),
     ('GET', r'/api/desk/waitlist'), ('POST', r'/api/desk/waitlist'),
     ('PATCH', r'/api/desk/waitlist/[^/]+'),
+    ('POST', r'/api/desk/waitlist/[0-9a-f]{32}/(?:invite|withdraw)'),
     ('GET', r'/api/deposits'), ('GET', r'/api/deposits/[^/]+'),
     ('POST', r'/api/deposits/[^/]+/receipts'),
     ('GET', r'/api/live-chats'), ('GET', r'/api/live-chats/\d+'),

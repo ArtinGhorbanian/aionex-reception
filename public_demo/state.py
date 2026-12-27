@@ -77,6 +77,8 @@ class Registry:
         self.path = self.data_dir / 'registry.sqlite3'
         self.assistant_factory = assistant_factory
         self._lock = threading.RLock()
+        self.watch_repair = threading.Event()
+        self.watch_repair.set()
         self._tenants = {}
         with self.connection() as db:
             db.executescript('''
@@ -86,6 +88,10 @@ class Registry:
                 CREATE INDEX IF NOT EXISTS creation_ip ON creation_events(ip_hash,at);
                 CREATE TABLE IF NOT EXISTS pairing_tokens(token_hash TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,expires REAL NOT NULL);
                 CREATE TABLE IF NOT EXISTS telegram_links(telegram_id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL UNIQUE);
+                CREATE TABLE IF NOT EXISTS watch_routes(tenant_id TEXT NOT NULL, owner TEXT NOT NULL, revision TEXT NOT NULL,
+                    PRIMARY KEY(tenant_id,owner));
+                CREATE TABLE IF NOT EXISTS watch_bindings(telegram_id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL UNIQUE,generation TEXT NOT NULL);
+                INSERT OR IGNORE INTO watch_bindings SELECT telegram_id,tenant_id,lower(hex(randomblob(16))) FROM telegram_links;
             ''')
         self.prune()
 
@@ -104,6 +110,13 @@ class Registry:
             raise
         finally:
             db.close()
+
+    @contextmanager
+    def keep_open(self):
+        # Exhaust the cursor. Only the handle survives, never a read snapshot.
+        with self.connection() as idle:
+            idle.execute("SELECT id FROM tenants LIMIT 1").fetchall()
+            yield
 
     def _directory(self, tenant_id):
         if not re.fullmatch(r'[a-f0-9]{32}', tenant_id):
@@ -142,7 +155,7 @@ class Registry:
                     except OSError:
                         continue  # Keep expired row for next cleanup attempt; never resolve it.
                     with self.connection(True) as db:
-                        for table in ('browser_sessions', 'pairing_tokens', 'telegram_links'):
+                        for table in ('browser_sessions', 'pairing_tokens', 'telegram_links', 'watch_routes', 'watch_bindings'):
                             db.execute(f'DELETE FROM {table} WHERE tenant_id=?', (tenant_id,))
                         db.execute('DELETE FROM tenants WHERE id=?', (tenant_id,))
             with self.connection(True) as db:
@@ -180,7 +193,12 @@ class Registry:
                 raise ValueError('نشست آزمایش پایان یافته است.')
             tenant.active_operations += 1
         try:
-            yield tenant
+            # Keep the WAL open for the duration of a request or bot turn.
+            # This idle connection holds no transaction or read snapshot.
+            # Closing the last handle after every small lookup forced dozens
+            # of costly file reopen/checkpoint cycles on busy Windows disks.
+            with tenant.store.connection():
+                yield tenant
         finally:
             with self._lock:
                 tenant.active_operations -= 1
@@ -210,7 +228,8 @@ class Registry:
             else:
                 assistant = Assistant(store, knowledge, config, calendar=calendar)
             if fresh:
-                seed(store)
+                with store.atomic():
+                    seed(store)
             with store.connection(write=True) as db:
                 db.executescript('''
                     CREATE TABLE IF NOT EXISTS demo_leads(id TEXT PRIMARY KEY,external_key TEXT UNIQUE,name TEXT NOT NULL DEFAULT '',phone TEXT NOT NULL DEFAULT '',source TEXT NOT NULL,status TEXT NOT NULL,interested_service TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL);
@@ -251,6 +270,8 @@ class Registry:
             tenant.store.set_session('demo:consent', {'accepted': bool(accepted), 'at': stamp(time.time())})
             if not accepted:
                 with self.connection(True) as db:
+                    db.execute('DELETE FROM watch_bindings WHERE tenant_id=?', (tenant.id,))
+                    db.execute("DELETE FROM watch_routes WHERE tenant_id=? AND owner LIKE 'demo:%'", (tenant.id,))
                     db.execute('DELETE FROM telegram_links WHERE tenant_id=?', (tenant.id,))
                     db.execute('DELETE FROM pairing_tokens WHERE tenant_id=?', (tenant.id,))
 
@@ -283,38 +304,46 @@ class Registry:
                 db.execute('DELETE FROM pairing_tokens WHERE token_hash=?', (digest(token),))
                 db.execute('DELETE FROM telegram_links WHERE telegram_id=? OR tenant_id=?', (str(telegram_id), row['tenant_id']))
                 db.execute('INSERT INTO telegram_links VALUES(?,?)', (str(telegram_id), row['tenant_id']))
+                db.execute("DELETE FROM watch_routes WHERE owner LIKE 'demo:%' AND tenant_id IN (SELECT tenant_id FROM watch_bindings WHERE telegram_id=? OR tenant_id=?)", (str(telegram_id), row['tenant_id']))
+                db.execute('INSERT OR REPLACE INTO watch_bindings VALUES(?,?,?)', (str(telegram_id), row['tenant_id'], secrets.token_hex(16)))
             return tenant
 
     def resolve_telegram(self, telegram_id):
-        with self.connection() as db:
-            row = db.execute('SELECT tenant_id FROM telegram_links WHERE telegram_id=?', (str(telegram_id),)).fetchone()
-        return self.get_tenant(row['tenant_id']) if row else None
+        with self._lock:
+            with self.connection() as db:
+                row = db.execute('''SELECT tenant_id FROM telegram_links l JOIN tenants t ON t.id=l.tenant_id
+                                    WHERE telegram_id=? AND t.expires>?''', (str(telegram_id), time.time())).fetchone()
+            if not row:
+                return None
+            tid = row['tenant_id']
+            return self._tenants.get(tid) or self.get_tenant(tid)
 
     def record_interaction(self, tenant, text='', answer='', channel='telegram', user_id=None):
         if not self.get_tenant(tenant.id):
             return
-        external_key = digest(f'{channel}:{user_id}')
-        customer = tenant.store.get_customer_by_telegram(user_id) if user_id is not None else None
-        key = f'customer:telegram:{user_id}' if user_id is not None else 'customer:demo-customer'
-        booking = tenant.store.get_session(key).get('booking') or {}
-        name = (customer or {}).get('name') or booking.get('name') or ''
-        phone = (customer or {}).get('phone') or booking.get('phone') or ''
-        selected_service = booking.get('service_name') or ''
-        normalized = normalize_text(text)
-        if not name:
-            match = re.search(r'(?:نام من|اسم من|نامم|اسمم)\s*(?:هست|است|:)??\s+([^\n،.!؟?]{2,80})', normalized)
-            if match:
-                name = match.group(1).strip()
-        if not phone:
-            match = re.search(r'(?:شماره(?: تماس| تلفن)?(?: من|ام|م)?|تلفن(?: من|م)?)\s*[:،]?\s*(\+?[0-9 ()-]{9,25})', normalized)
-            if match:
-                try:
-                    phone = normalize_phone(match.group(1).strip())
-                except ValueError:
-                    pass
-        if not selected_service:
-            selected_service = next((s['name'] for s in tenant.store.list_services() if normalize_text(s['name']) in normalized), '')
+        # Derive the lead from the same committed booking we record it against.
         with tenant.store.connection(write=True) as db:
+            external_key = digest(f'{channel}:{user_id}')
+            customer = tenant.store.get_customer_by_telegram(user_id) if user_id is not None else None
+            key = f'customer:telegram:{user_id}' if user_id is not None else 'customer:demo-customer'
+            booking = tenant.store.get_session(key).get('booking') or {}
+            name = (customer or {}).get('name') or booking.get('name') or ''
+            phone = (customer or {}).get('phone') or booking.get('phone') or ''
+            selected_service = booking.get('service_name') or ''
+            normalized = normalize_text(text)
+            if not name:
+                match = re.search(r'(?:نام من|اسم من|نامم|اسمم)\s*(?:هست|است|:)??\s+([^\n،.!؟?]{2,80})', normalized)
+                if match:
+                    name = match.group(1).strip()
+            if not phone:
+                match = re.search(r'(?:شماره(?: تماس| تلفن)?(?: من|ام|م)?|تلفن(?: من|م)?)\s*[:،]?\s*(\+?[0-9 ()-]{9,25})', normalized)
+                if match:
+                    try:
+                        phone = normalize_phone(match.group(1).strip())
+                    except ValueError:
+                        pass
+            if not selected_service:
+                selected_service = next((s['name'] for s in tenant.store.list_services() if normalize_text(s['name']) in normalized), '')
             count = db.execute('SELECT COUNT(*) FROM demo_leads').fetchone()[0]
             if count < self.config.max_records:
                 db.execute('INSERT OR IGNORE INTO demo_leads VALUES(?,?,?,?,?,?,?,?)',

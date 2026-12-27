@@ -9,12 +9,13 @@ import threading
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from .watch_chat import clear_preview, current_owner, watch_turn
 from .knowledge import is_instruction, normalize, tokens
 from .temporal import Period, jalali_label, parse_period
 from .consultation import Consultation, MENU_WORDS, contact_request, guidance_request, in_domain, off_topic
 from .live_chat_store import LiveChatStore
 from .reception_language import (TimeRequest, date_text, lookup_request, ordinal, part_of_day,
-                                 price_request, quote_followup, time_request, waitlist_request)
+                                 price_request, quote_followup, time_request)
 
 
 _CANCEL_REQUEST = re.compile(
@@ -159,6 +160,9 @@ class Assistant:
         text = str(text).strip()
         if not text or len(text) > 8000:
             raise ValueError("پیام باید بین ۱ تا ۸۰۰۰ نویسه باشد.")
+        if re.match(r"^/wait(?:@|\s|$)", text, re.I):
+            return {"answer": "دعوت را فقط در چت خصوصی بات سالن بفرستید.", "role": role,
+                    "actions": [], "sources": [], "model_status": "local"}
         key = self._session_key(session_id, role, telegram_id)
         with self._session_turn(key):
             state = self.store.get_session(key) or {}
@@ -303,6 +307,8 @@ class Assistant:
             state.pop("cancel_id", None)
             state.pop("cancel_review", None)
             state.pop("service_quote", None)
+            state.pop("watch_offer", None)
+            clear_preview(self.store)
             state.pop("consultation", None)
             self.store.set_session(key, state)
             return {"answer": "درخواست جاری متوقف شد. هیچ نوبت ثبت‌شده‌ای لغو نشده است."}
@@ -312,12 +318,9 @@ class Assistant:
             return self.consultation.reply(text, key, state, self.config)
         if off_topic(n):
             return self.consultation.refusal()
-        if waitlist_request(n):
-            # A conditional question is never consent to cancel or to book.
-            phone = str(self.store.settings().get("phone") or "").strip()
-            contact = f" برای هماهنگی با پذیرش، با {fa_number(phone)} تماس بگیرید." if phone else " برای ثبت در فهرست انتظار با پذیرش هماهنگ کنید."
-            return {"answer": "هیچ نوبتی را تغییر ندادم. از این گفت‌وگو نمی‌توانم نامتان را در فهرست انتظار ثبت کنم یا برایتان اعلان بفرستم." + contact +
-                    "\nبرای بررسی زمان‌های آزاد، نام خدمت و روز را بفرستید.", "model_status": "local"}
+        alert = watch_turn(self, text, state)
+        if alert is not None:
+            return alert
         cancel_match = _CANCEL_REQUEST.search(n)
         if cancel_match:
             # Appointment identifiers must outrank the generic contact request
@@ -642,16 +645,27 @@ class Assistant:
                     normalized_slots.append({"start_at": slot, "staff_id": None})
                 else:
                     normalized_slots.append(slot)
-            if not normalized_slots:
-                booking.pop("day", None)
-                booking["step"] = "day"
-                self.store.set_session(key, state)
-                return {"answer": "برای این روز زمان آزادی برای خدمت انتخاب‌شده نداریم. روز دیگری بفرستید."}
-            times = list(dict.fromkeys(str(s["start_at"])[11:16] for s in normalized_slots))
-            previous = booking.pop("time_options", {})
             preference = booking.pop("time_preference", None)
             if isinstance(preference, dict) and not requested.label and not requested.wanted:
                 requested = TimeRequest(**preference)
+            state.pop("watch_offer", None)
+
+            def remember_offer():
+                if not current_owner():
+                    return ""
+                state["watch_offer"] = dict(day=booking["day"], service_id=service["id"],
+                                            staff_id=booking.get("staff_id"), request=vars(requested),
+                                            until=self._now().timestamp() + 600)
+                return "\nبرای خبر گرفتن از آزاد شدن وقت، «خبرم کن» را بفرستید."
+
+            if not normalized_slots:
+                alert_offer = remember_offer()
+                booking.pop("day", None)
+                booking["step"] = "day"
+                self.store.set_session(key, state)
+                return {"answer": "برای این روز زمان آزادی برای خدمت انتخاب‌شده نداریم. روز دیگری بفرستید." + alert_offer}
+            times = list(dict.fromkeys(str(s["start_at"])[11:16] for s in normalized_slots))
+            previous = booking.pop("time_options", {})
             choice = ordinal(n)
             wanted = requested.wanted
             if wanted and not requested.label and previous.get("label") in ("عصر", "شب", "بعدازظهر") and re.search(r"ساعت|نیم|ربع", n):
@@ -679,6 +693,7 @@ class Assistant:
                     prefix = f"ساعت {fa_number(wanted)} در دسترس نیست. "
                 elif choice is not None:
                     prefix = "لطفاً از بین ساعت‌های زیر انتخاب کنید. "
+                alert_offer = remember_offer() if not suggested or (wanted and not chosen) else ""
                 if not suggested:
                     prefix += f"برای {fa_number(requested.label)} زمان آزادی پیدا نکردم. این ساعت‌ها خارج از بازهٔ درخواستی‌اند.\n"
                     suggested = TimeRequest().shortlist(times)
@@ -687,7 +702,7 @@ class Assistant:
                 self.store.set_session(key, state)
                 return {"answer": prefix + f"زمان‌های آزاد برای {service['name']}، {jalali_label(booking['day'])}:\n"
                         + " · ".join(fa_number(t) for t in suggested)
-                        + "\nساعت دلخواهتان را بفرستید یا بگویید «اولی». هنوز نوبتی ثبت نشده است.",
+                        + "\nساعت دلخواهتان را بفرستید یا بگویید «اولی». هنوز نوبتی ثبت نشده است." + alert_offer,
                         "available_times": suggested, "model_status": "local"}
         own = self._own_customer(telegram_id)
         if own:

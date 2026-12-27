@@ -56,12 +56,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, code, result):
         body = json.dumps(result).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (ConnectionError, TimeoutError):
+            # A client can disconnect after commit. Its retry reads the saved decision.
+            self.close_connection = True
 
     def do_POST(self):
         self.connection.settimeout(4)

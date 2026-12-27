@@ -1,7 +1,7 @@
 """Local reception workflows, with atomic availability and an operator audit trail.
 
-These workflows never contact a customer. A waitlist entry is a request, not a
-reservation; marking it booked requires a matching, already committed booking.
+Staff can issue a private invitation. Only the customer can opt into a notice.
+Marking a request booked requires a matching, already committed booking.
 """
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ from typing import Literal
 from fastapi import HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import watch_invites
+from .watch import AvailabilityWatch
 from .store import NotFound, StoreError, normalize_phone, normalize_text
 
 
@@ -34,6 +36,7 @@ class Desk:
                 version INTEGER NOT NULL DEFAULT 1, idempotency_key TEXT NOT NULL UNIQUE,
                 request_fingerprint TEXT NOT NULL, created_by TEXT NOT NULL,
                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL)''')
+            watch_invites.initialize(db)
             db.execute('CREATE INDEX IF NOT EXISTS desk_waitlist_queue ON desk_waitlist(status,date_from,created_at)')
             db.execute('''CREATE TABLE IF NOT EXISTS desk_audit (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, actor_role TEXT NOT NULL,
@@ -136,10 +139,11 @@ class Desk:
                         {key: row[key] for key in ('start_at', 'end_at', 'title', 'staff_id')})
             return True
 
-    _WAIT_QUERY = '''SELECT w.*,s.name AS service_name,st.name AS staff_name,
+    _WAIT_QUERY = '''SELECT w.*,i.expires_at AS invitation_expires,s.name AS service_name,st.name AS staff_name,
         a.status AS appointment_status,a.start_at AS appointment_start_at,
         a.service_id AS appointment_service_id,a.staff_id AS appointment_staff_id,c.phone AS appointment_phone
         FROM desk_waitlist w JOIN services s ON s.id=w.service_id
+        LEFT JOIN desk_watch_invites i ON i.entry_id=w.id
         LEFT JOIN staff st ON st.id=w.staff_id LEFT JOIN appointments a ON a.id=w.appointment_id
         LEFT JOIN customers c ON c.id=a.customer_id'''
 
@@ -147,6 +151,8 @@ class Desk:
         item = dict(row)
         for key in ('request_fingerprint', 'idempotency_key'):
             item.pop(key, None)
+        expires = item.pop('invitation_expires')
+        item['alert_status'] = ('invited' if expires > self.store.now().timestamp() else 'invite_expired') if expires else None
         item['expired'] = item['date_to'] < self.store.now().date().isoformat() and item['status'] in ('waiting', 'contacted')
         day = (datetime.fromisoformat(item['appointment_start_at']).astimezone(self.store.timezone).date().isoformat()
                if item['appointment_start_at'] else '')
@@ -166,7 +172,12 @@ class Desk:
             rows = db.execute(self._WAIT_QUERY + (' WHERE w.status=?' if status else '') +
                               ' ORDER BY w.date_from,w.created_at,w.id LIMIT ?',
                               (*((status,) if status else ()), max(1, min(int(limit), 1000)))).fetchall()
-        return [self._entry(row) for row in rows]
+        entries = [self._entry(row) for row in rows]
+        statuses = AvailabilityWatch(self.store).desk_statuses(e['id'] for e in entries)
+        for entry in entries:
+            if not entry['alert_status']:
+                entry['alert_status'] = statuses.get(entry['id'])
+        return entries
 
     def add_waitlist(self, *, customer_name, phone, service_id, date_from, date_to,
                      idempotency_key, actor_role, staff_id=None, notes=''):
@@ -253,6 +264,8 @@ class Desk:
             if changed:
                 db.execute('''UPDATE desk_waitlist SET status=?,notes=?,appointment_id=?,version=version+1,updated_at=? WHERE id=?''',
                            (values['status'], values['notes'], values['appointment_id'], self.store._utc(self.store.now()), str(entry_id)))
+                if row['status'] == 'waiting' and values['status'] != 'waiting':
+                    watch_invites.deactivate(self.store, db, str(entry_id))
                 self._audit(db, role, 'waitlist_updated', 'waitlist', str(entry_id),
                             {'from_status': row['status'], 'to_status': values['status'],
                              'notes_changed': 'notes' in changed, 'appointment_id': values['appointment_id']})
@@ -289,6 +302,10 @@ class WaitlistBody(_Body):
     staff_id: str | None = Field(default=None, max_length=100)
     notes: str = Field(default='', max_length=2000)
     idempotency_key: str = Field(min_length=16, max_length=100, pattern=r'^[A-Za-z0-9_-]+$')
+
+
+class InviteAction(_Body):
+    expected_version: int = Field(ge=1, strict=True)
 
 
 class WaitlistPatch(_Body):
@@ -333,6 +350,20 @@ def register_routes(app):
     @app.post('/api/desk/waitlist')
     def create_waitlist(request: Request, body: WaitlistBody):
         return {'entry': desk.add_waitlist(**body.model_dump(), actor_role=actor(request))}
+
+    @app.post('/api/desk/waitlist/{entry_id}/invite')
+    def issue_invitation(request: Request, entry_id: str, body: InviteAction):
+        role = actor(request)
+        bot = app.state.telegram
+        status = bot.status()
+        if not status['running']:
+            raise StoreError('ابتدا از تنظیمات مدیر، بات تلگرام را روشن کنید.')
+        result = watch_invites.issue(desk, entry_id, body.expected_version, actor_role=role, bot_id=bot._bot_id)
+        return {**result, 'bot_username': status['username']}
+
+    @app.post('/api/desk/waitlist/{entry_id}/withdraw')
+    def stop_alert(request: Request, entry_id: str, body: InviteAction):
+        return watch_invites.withdraw(desk, entry_id, body.expected_version, actor_role=actor(request))
 
     @app.patch('/api/desk/waitlist/{entry_id}')
     def update_waitlist(request: Request, entry_id: str, body: WaitlistPatch):

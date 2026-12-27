@@ -9,6 +9,8 @@ import secrets
 import sqlite3
 import time
 import uuid
+from . import alerts
+from salon.watch_chat import watch_route
 from datetime import timedelta
 
 from fastapi import FastAPI, Request, Response, HTTPException, UploadFile, File, Form
@@ -86,18 +88,24 @@ def create_app(config=None, *, assistant_factory=None):
                 await gateway.start(consent=True)
             except Exception:
                 logging.getLogger(__name__).warning('Demo Telegram startup unavailable')
-        yield
-        cleanup_task.cancel()
+        watch_task = asyncio.create_task(alerts.loop(registry, gateway))
         try:
-            await cleanup_task
-        except asyncio.CancelledError:
-            pass
-        if gateway:
-            await gateway.stop()
-        ai_gateway = getattr(app.state, 'ai_gateway', None)
-        if ai_gateway:
-            await asyncio.to_thread(ai_gateway.close)
-        registry.prune()
+            with registry.keep_open():
+                yield
+        finally:
+            watch_task.cancel()
+            await asyncio.gather(watch_task, return_exceptions=True)
+            cleanup_task.cancel()
+            try:
+                await cleanup_task
+            except asyncio.CancelledError:
+                pass
+            if gateway:
+                await gateway.stop()
+            ai_gateway = getattr(app.state, 'ai_gateway', None)
+            if ai_gateway:
+                await asyncio.to_thread(ai_gateway.close)
+            registry.prune()
 
     app = FastAPI(title='AIONEX isolated public demo', docs_url=None, redoc_url=None,
                   openapi_url=None, lifespan=lifespan)
@@ -252,7 +260,7 @@ def create_app(config=None, *, assistant_factory=None):
 
     def bootstrap_payload(t, csrf):
         return {'csrf_token': csrf, 'settings': t.store.settings(), 'services': t.store.list_services(),
-                'staff': t.store.list_staff(), 'integrations': integration_status(t), 'demo': status(t)}
+                'staff': t.store.list_staff(), 'integrations': integration_status(t), 'demo': {**status(t), **alerts.state(t.store)}}
 
     def set_cookie(response, value):
         response.set_cookie(COOKIE, value, httponly=True, secure=config.secure_cookies,
@@ -443,10 +451,16 @@ def create_app(config=None, *, assistant_factory=None):
             if not hasattr(t, 'web_assistant'):
                 t.web_assistant = DemoAssistant(t.store, t.knowledge, {}, calendar=t.calendar,
                                                tenant_id=t.id, api_key='')
-        result = await bounded_chat(t, body.message, 'demo-customer', responder=t.web_assistant,
-                                    role='customer', channel='web')
+        with watch_route(alerts.WEB):
+            result = await bounded_chat(t, body.message, 'demo-customer', responder=t.web_assistant,
+                                        role='customer', channel='web')
+        alerts.register(registry, t, alerts.WEB, result)
         registry.record_interaction(t, body.message, result['answer'], 'web')
         return {**result, 'demo_mode': 'local'}
+
+    @app.get('/api/demo/alerts')
+    def browser_alerts(request: Request):
+        return alerts.state(tenant(request).store)
 
     @app.post('/api/demo/sample-data')
     def sample_data(request: Request, body: ConsentBody):

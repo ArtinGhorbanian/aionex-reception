@@ -281,6 +281,9 @@ class DemoAssistant(Assistant):
         channel = channel or ("dashboard" if role == "manager" else "telegram" if telegram_id is not None else "web")
         if channel not in {"web", "telegram", "dashboard"}:
             raise ValueError("Invalid conversation channel")
+        if re.match(r"^/wait(?:@|\s|$)", text, re.I):
+            return {"answer": "دعوت را فقط در چت خصوصی بات سالن بفرستید.", "role": role,
+                    "actions": [], "sources": [], "model_status": "local"}
         key = self._session_key(session_id, role, telegram_id)
         with self._session_turn(key):
             state = self.store.get_session(key) or {}

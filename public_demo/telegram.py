@@ -6,17 +6,27 @@ Telegram has no idempotent sendMessage endpoint: ambiguous deliveries are marked
 failed/unknown and are not retried (avoids duplicate replies and booking turns).
 """
 import asyncio
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import inspect
 import json
 from pathlib import Path
 import re
 import sqlite3
+import threading
 import time
 import uuid
 
 from .config import HOSTED_BOT as EXPECTED_USERNAME
 UNBOUND = "برای گفت‌وگوی خصوصی، ابتدا سایت دموی AIONEX را باز کنید، فضای آزمایشی خودتان را بسازید و دکمهٔ اتصال تلگرام را بزنید. این بات بدون اتصال به فضای شخصی، اطلاعات هیچ سالنی را نمایش نمی‌دهد."
+
+
+class _RateLimited(RuntimeError):
+    rate_limited = True
+
+    def __init__(self, response):
+        from salon.watch import provider_delay
+        self.retry_after = provider_delay(response)
+        super().__init__('telegram_rate_limited')
 
 
 class TelegramAPI:
@@ -29,11 +39,17 @@ class TelegramAPI:
     async def call(self, method, params=None):
         try:
             response = await self._client.post(self._root + method, json=params or {})
+            if response.status_code == 429:
+                raise _RateLimited(response)
             response.raise_for_status()
             body = response.json()
+            if body.get('error_code') == 429:
+                raise _RateLimited(response)
             if not body.get("ok"):
                 raise ValueError("telegram_request_failed")
             return body["result"]
+        except _RateLimited:
+            raise
         except Exception:
             raise RuntimeError("telegram_request_failed") from None
 
@@ -59,10 +75,13 @@ class TelegramGateway:
         self._queue = asyncio.Queue(maxsize=100)
         self._lanes = {}
         self._pending = {}
+        self._stop_through = {}
         self._start_lock = asyncio.Lock()
+        self._journal = None
         self._last_maintenance = 0
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         with self.connection() as db:
+            db.execute("PRAGMA journal_mode=WAL")
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS demo_telegram_bot (
                     bot_id INTEGER PRIMARY KEY, username TEXT NOT NULL,
@@ -82,6 +101,13 @@ class TelegramGateway:
 
     @contextmanager
     def connection(self):
+        # The poller's synchronous receipt operations share its own connection.
+        # Other threads and nested transactions always get independent handles.
+        if (self._journal is not None and threading.get_ident() == self._journal_thread
+                and not self._journal.in_transaction):
+            with self._journal as db:
+                yield db
+            return
         db = sqlite3.connect(self.path, timeout=15, isolation_level=None)
         db.row_factory = sqlite3.Row
         try:
@@ -126,6 +152,13 @@ class TelegramGateway:
                 # be ambiguous. Durable receipts expose this limitation honestly.
                 with self.connection() as db:
                     db.execute("UPDATE demo_telegram_receipts SET status='interrupted_unknown',reply=NULL WHERE bot_id=? AND status IN ('queued','processing','sending')", (self.bot_id,))
+                # Keep the receipt WAL open between durable state transitions.
+                # Autocommit and explicit transaction boundaries stay unchanged.
+                if self._journal is None:
+                    self._journal_thread = threading.get_ident()
+                    self._journal = sqlite3.connect(self.path, isolation_level=None, timeout=15, check_same_thread=False)
+                    self._journal.row_factory = sqlite3.Row
+                    self._journal.execute("SELECT bot_id FROM demo_telegram_bot LIMIT 1").fetchall()
                 self.running, self.last_error = True, None
                 self._workers = [asyncio.create_task(self._worker()) for _ in range(self.workers)]
                 self._task = asyncio.create_task(self._poll())
@@ -158,7 +191,12 @@ class TelegramGateway:
                 await result
         if self._owns_api:
             self._api = None  # A closed HTTP client cannot be used by start().
-        self.prune()
+        try:
+            self.prune()
+        finally:
+            if self._journal is not None:
+                self._journal.close()
+                self._journal = None
 
     def status(self):
         counts = {}
@@ -229,6 +267,22 @@ class TelegramGateway:
             return None
         return uid
 
+    def _stop_alerts(self, user_id):
+        """Only cancel this verified private chat's current demo binding."""
+        from .alerts import telegram_owner
+        from salon.watch import AvailabilityWatch
+        from salon.watch_chat import clear_preview, watch_route
+        tenant = self.registry.resolve_telegram(user_id)
+        if not tenant:
+            return None, False
+        with self.registry.lease(tenant):
+            owner = telegram_owner(self.registry, tenant, self.bot_id, user_id)
+            if not owner:
+                return None, False
+            with watch_route(owner), tenant.store.connection(write=True):
+                clear_preview(tenant.store)
+                return tenant.id, bool(AvailabilityWatch(tenant.store).cancel(owner))
+
     async def enqueue(self, update):
         """Only trusted Telegram API update objects, never browser JSON."""
         if self.bot_id is None or type(update.get("update_id")) is not int:
@@ -243,7 +297,24 @@ class TelegramGateway:
             return False
         with self.connection() as db:
             recent = db.execute("SELECT COUNT(*) FROM demo_telegram_receipts WHERE bot_id=? AND user_id=? AND received_at>? AND status!='ignored'", (self.bot_id, user_id, self.clock() - 60)).fetchone()[0]
-        if recent > 20 or self._pending.get(user_id, 0) >= 8 or self._queue.full():
+        limited = recent > 20 or self._pending.get(user_id, 0) >= 8 or self._queue.full()
+        from salon.knowledge import normalize
+        from salon.watch_chat import STOP
+        command = normalize(message.get("text") or "").lower().strip(' !؟?.،')
+        if command in STOP or command in {f"/stop@{self.username.lower()}", f"/unwatch@{self.username.lower()}"}:
+            # Bypass chat quotas and slow model turns. Older queued turns must
+            # not recreate a preview or accept a confirmation after this stop.
+            uid = update["update_id"]
+            if self._pending.get(user_id):
+                self._stop_through[user_id] = uid
+            tenant_id, cancelled = await asyncio.to_thread(self._stop_alerts, user_id)
+            if not tenant_id or (limited and not cancelled):
+                self._finish(uid, "stop_processed", tenant_id=tenant_id)
+            else:
+                await self._send(uid, user_id, "اعلان‌های انتظار متوقف شدند. نوبت‌های ثبت‌شده تغییر نکردند.",
+                                 tenant_id, require_active=True)
+            return True
+        if limited:
             self._finish(update["update_id"], "rate_limited")
             return False
         self._pending[user_id] = self._pending.get(user_id, 0) + 1
@@ -256,7 +327,9 @@ class TelegramGateway:
             user_id, update = await self._queue.get()
             try:
                 async with self._lanes[user_id]:
-                    await self._handle(update, user_id)
+                    # The gateway can also run independently of the web server.
+                    with getattr(self.registry, "keep_open", nullcontext)():
+                        await self._handle(update, user_id)
             except asyncio.CancelledError:
                 self._finish(update["update_id"], "interrupted_unknown")
                 raise
@@ -268,9 +341,10 @@ class TelegramGateway:
                 if self._pending[user_id] == 0:
                     self._pending.pop(user_id, None)
                     self._lanes.pop(user_id, None)
+                    self._stop_through.pop(user_id, None)
                 self._queue.task_done()
 
-    async def _send(self, update_id, user_id, answer, tenant_id=None, *, require_active=False):
+    async def _send(self, update_id, user_id, answer, tenant_id=None, *, require_active=False, watch_reply=False):
         if require_active:
             # Generation may take seconds. A browser can revoke consent/reset
             # the workspace, or its lifetime may end while that work is running.
@@ -281,6 +355,9 @@ class TelegramGateway:
             if not await asyncio.to_thread(still_bound):
                 self._finish(update_id, "stale_context", tenant_id=tenant_id)
                 return
+        if watch_reply and update_id <= self._stop_through.get(user_id, -1):
+            self._finish(update_id, "superseded", tenant_id=tenant_id)
+            return
         # The receipt changes BEFORE sending. A timeout is not proof of failure.
         with self.connection() as db:
             db.execute("UPDATE demo_telegram_receipts SET status='sending',tenant_id=? WHERE bot_id=? AND update_id=?", (tenant_id, self.bot_id, update_id))
@@ -298,6 +375,9 @@ class TelegramGateway:
             return
         text = str(message.get("text") or "").strip()
         self._finish(uid, "processing")
+        if re.match(r"^/wait(?:@|\s|$)", text, re.I):
+            await self._send(uid, user_id, "دعوت پذیرش را فقط در بات خصوصی همان سالن بفرستید.")
+            return
         match = self._pair.fullmatch(text)
         if match:
             tenant = await asyncio.to_thread(self.registry.consume_link, match[1], user_id)
@@ -326,11 +406,30 @@ class TelegramGateway:
             with self.registry.lease(tenant):
                 if not tenant.store.get_session("demo:consent").get("accepted"):
                     return None
-                result = tenant.assistant.respond(text, "demo-customer", role="customer", telegram_id=user_id)
+                from . import alerts
+                from salon.watch_chat import clear_preview, watch_route, watch_turn
+                owner = alerts.telegram_owner(self.registry, tenant, self.bot_id, user_id)
+                if uid <= self._stop_through.get(user_id, -1):
+                    # Check only the watch grammar, with no route and therefore
+                    # no side effects. Keep unrelated chat and booking turns.
+                    with watch_route(None):
+                        if watch_turn(tenant.assistant, text, {}) is not None:
+                            return {"stopped": True}
+                with watch_route(owner):
+                    result = tenant.assistant.respond(text, "demo-customer", role="customer", telegram_id=user_id)
+                    if uid <= self._stop_through.get(user_id, -1) and ('watch_active' in result or 'watch_confirm' in result):
+                        clear_preview(tenant.store)
+                        return {"stopped": True}
+                if owner:
+                    alerts.register(self.registry, tenant, owner, result)
                 self.registry.record_interaction(tenant, text, result["answer"], "telegram", str(user_id))
                 return result
         result = await asyncio.to_thread(respond)
-        await self._send(uid, user_id, result["answer"] if result else UNBOUND, tenant.id if result else None, require_active=bool(result))
+        if result and result.get('stopped'):
+            self._finish(uid, "superseded", tenant_id=tenant.id)
+            return
+        await self._send(uid, user_id, result["answer"] if result else UNBOUND, tenant.id if result else None,
+                         require_active=bool(result), watch_reply=bool(result and ('watch_active' in result or 'watch_confirm' in result)))
 
     async def _poll(self):
         while self.running:

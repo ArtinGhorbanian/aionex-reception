@@ -9,6 +9,10 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
 import time
+import re
+
+from .watch_chat import watch_route, STOP
+from .knowledge import normalize
 
 from .assistant import cfg
 from .handoff import HANDOFF_NOTICE, detect_handoff
@@ -16,7 +20,8 @@ from .handoff import HANDOFF_NOTICE, detect_handoff
 
 class TelegramRequestError(RuntimeError):
     """Structured provider error without URLs, tokens or response bodies."""
-    def __init__(self, method, code):
+    def __init__(self, method, code, retry_after=0):
+        self.retry_after = retry_after
         self.method = method
         self.code = code if type(code) is int else 0
         super().__init__(f"telegram_{method}_{self.code}")
@@ -231,7 +236,7 @@ class TelegramRunner:
                                                   error_code="telegram_interrupted_delivery")
             return {"message": message, "status": message["delivery_status"]}
 
-    async def _send_reserved(self, conversation, text, request_id, *, role="bot", metadata=None):
+    async def _send_reserved(self, conversation, text, request_id, *, role="bot", metadata=None, allowed=None):
         reservation = await asyncio.to_thread(self.live_chat.reserve_outgoing, conversation["id"], request_id, text,
                                               role=role, metadata=metadata)
         message = reservation["message"]
@@ -244,6 +249,9 @@ class TelegramRunner:
             return message
         message_ids = []
         try:
+            if allowed is not None and not await asyncio.to_thread(allowed):
+                return await asyncio.to_thread(self.live_chat.finalize_delivery, message["id"], "failed",
+                                               error_code="waitlist_no_longer_active")
             for start in range(0, len(text), 3800):
                 response = await self._call("sendMessage", chat_id=int(conversation["chat_id"]), text=text[start:start + 3800])
                 remote_id = self._message_id(response)
@@ -258,8 +266,11 @@ class TelegramRunner:
             status, error_code = self._error_state(exc)
             if message_ids and status == "failed":
                 error_code = "telegram_partial_delivery"
-            return await asyncio.to_thread(self.live_chat.finalize_delivery, message["id"], status,
-                                           telegram_message_ids=message_ids, error_code=error_code)
+            result = await asyncio.to_thread(self.live_chat.finalize_delivery, message["id"], status,
+                                             telegram_message_ids=message_ids, error_code=error_code)
+            if allowed is not None and error_code == "telegram_rate_limited":
+                return dict(result, retry_after=getattr(exc, "retry_after", 0))
+            return result
         return await asyncio.to_thread(self.live_chat.finalize_delivery, message["id"], "sent", telegram_message_ids=message_ids)
 
     async def set_chat_mode(self, conversation_id, mode, reason="manager", notify_customer=True):
@@ -305,11 +316,15 @@ class TelegramRunner:
     async def _call(self, method, **payload):
         response = await self._http.post(method, json=payload)
         # Never propagate HTTP exception text: the URL contains the bot token.
+        if response.status_code == 429:
+            from .watch import provider_delay
+            raise TelegramRequestError(method, 429, provider_delay(response))
         if response.status_code >= 400:
             raise TelegramRequestError(method, response.status_code)
         data = response.json()
         if not data.get("ok"):
-            raise TelegramRequestError(method, data.get("error_code"))
+            from .watch import provider_delay
+            raise TelegramRequestError(method, data.get("error_code"), provider_delay(response))
         return data.get("result")
 
     async def start(self):
@@ -394,6 +409,73 @@ class TelegramRunner:
                     return
                 self._error = "ارتباط تلگرام قطع شده؛ تلاش برای اتصال مجدد ادامه دارد."
                 await asyncio.sleep(min(2 ** min(failures, 5), 30))
+
+    async def dispatch_alerts(self):
+        """One pass over confirmed subscriptions of the currently verified bot."""
+        from .watch import AvailabilityWatch
+        if not self.status()['running'] or not self._bot_id or cfg(self.config, "offline", False) or self.live_chat is None:
+            return 0
+        if time.monotonic() < getattr(self, '_watch_paused_until', 0):
+            return 0
+        bot = self._bot_id
+        ledger = AvailabilityWatch(self.assistant.store)
+        prefix = f"tg:{bot}:"
+        owners = await asyncio.to_thread(ledger.owners, prefix)
+        if not owners:
+            return 0
+        if await asyncio.to_thread(self.assistant._calendar_enabled):
+            if time.monotonic() < getattr(self, '_next_sync', 0):
+                return 0
+            self._next_sync = time.monotonic() + 60
+            if not await asyncio.to_thread(self.assistant._sync_before_confirmation):
+                return 0
+        delivered = 0
+        for owner in owners:
+            uid = owner[len(prefix):]
+            if not uid.isascii() or not uid.isdigit() or int(uid) <= 0:
+                continue
+            uid = int(uid)
+            async with self._chat_turn(uid), self._delivery_connection():
+                if not self.status()['running'] or self._bot_id != bot or cfg(self.config, 'offline', False):
+                    break
+                conv = await asyncio.to_thread(self.live_chat.get_by_chat, bot, uid)
+                if not conv or conv['mode'] != 'auto' or conv['user_id'] != uid:
+                    continue
+                await self._verify_conversation_bot(conv)
+                claim = await asyncio.to_thread(ledger.claim, owner)
+                if not claim:
+                    continue
+                # A new attempt token is issued only after a definite rejection.
+                # A missing receipt is ambiguous and must never trigger a resend.
+                outcome, delay = 'unknown', 0
+                try:
+                    def still_allowed():
+                        current = self.live_chat.get_by_chat(bot, uid)
+                        return (current and current['mode'] == 'auto' and current['user_id'] == uid and
+                                self._bot_id == bot and self.status()['running'] and
+                                ledger.can_send(owner, claim['token']))
+
+                    row = await self._send_reserved(conv, claim['message'], 'watch:' + claim['token'],
+                                                    allowed=still_allowed)
+                    outcome = row['delivery_status']
+                    if outcome == 'failed' and row.get('error_code') == 'telegram_rate_limited':
+                        outcome = 'retry'
+                        delay = row.get('retry_after', 0)
+                        self._watch_paused_until = time.monotonic() + delay
+                    delivered += int(outcome == 'sent')
+                finally:
+                    await asyncio.shield(asyncio.to_thread(ledger.finish, claim['token'], outcome, retry_after=delay))
+            if outcome == 'retry':
+                break
+        return delivered
+
+    async def watch_loop(self):
+        while True:
+            try:
+                await self.dispatch_alerts()
+            except Exception:
+                self._last_delivery_error = 'waitlist_scan_unavailable'
+            await asyncio.sleep(10)
 
     def _delivery_key(self, update_id):
         if self._bot_id is None:
@@ -518,7 +600,8 @@ class TelegramRunner:
                                                    thread_name_prefix="telegram-answer")
         respond = partial(self.assistant.respond, text, f"telegram:{sender_id}",
                           role="customer", telegram_id=sender_id)
-        work = asyncio.get_running_loop().run_in_executor(self._answer_pool, copy_context().run, respond)
+        with watch_route(f"tg:{self._bot_id}:{sender_id}" if self._bot_id else None):
+            work = asyncio.get_running_loop().run_in_executor(self._answer_pool, copy_context().run, respond)
         try:
             return await asyncio.shield(work)
         except asyncio.CancelledError:
@@ -556,6 +639,11 @@ class TelegramRunner:
         text = text if isinstance(text, str) else ""
         caption = message.get("caption", "")
         caption = caption if isinstance(caption, str) else ""
+        invitation = text.strip() if re.match(r"^/wait(?:@|\s|$)", text.strip(), re.I) else None
+        if invitation:
+            text = "درخواست فعال‌سازی اعلان پذیرش"
+        if re.match(r"^/wait(?:@|\s|$)", caption.strip(), re.I):
+            caption = "دعوت فهرست انتظار را فقط به صورت پیام متنی بفرستید."
         conversation = None
         if self.live_chat is not None:
             incoming = await asyncio.to_thread(self.live_chat.record_inbound, self._bot_id, chat_id, sender["id"],
@@ -588,6 +676,8 @@ class TelegramRunner:
             await asyncio.to_thread(self.assistant.store.set_session, update_key, {"done": True, "suppressed": "obsolete_handoff_notice"})
             return
         if conversation and conversation["mode"] == "manual" and not delivery.get("handoff"):
+            if normalize(text).lower().strip(' !؟?.،') in STOP:
+                await self._assistant_response(text, sender["id"])
             marker, candidate = delivery.get("sending_part"), delivery.get("answer")
             if type(marker) is int and marker >= 0 and isinstance(candidate, str):
                 prior = await asyncio.to_thread(self.live_chat.get_outgoing, f"bot:{conversation['bot_id']}:{update['update_id']}:part:{marker}")
@@ -599,7 +689,11 @@ class TelegramRunner:
         reply = delivery.get("answer")
         handoff = None
         if reply is None:
-            if conversation:
+            if invitation and conversation and self._bot_id:
+                from .watch_invites import redeem
+                reply = await asyncio.to_thread(redeem, self.assistant.store, invitation,
+                                                f"tg:{self._bot_id}:{sender['id']}")
+            elif conversation and normalize(text).lower().strip(' !؟?.،') not in STOP:
                 urgent = self._urgent_topic(text)
                 handoff = detect_handoff(text, await self._recent(conversation), urgent_topic=urgent)
                 if handoff:
