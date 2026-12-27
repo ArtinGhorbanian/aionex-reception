@@ -1,5 +1,7 @@
 """Offline live inbox, mode races and durable manager delivery receipts."""
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
 from copy import deepcopy
 from pathlib import Path
 import tempfile
@@ -647,6 +649,35 @@ class TelegramHandoffTests(unittest.IsolatedAsyncioTestCase):
 
 
 class TelegramLeaseConcurrencyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_responses_leave_small_default_executor_available_and_restart(self):
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=1))
+        identity = ContextVar("identity", default=None)
+        release = threading.Event()
+        started = asyncio.Event()
+        loop = asyncio.get_running_loop()
+
+        def respond(*args, **kwargs):
+            loop.call_soon_threadsafe(started.set)
+            if not release.wait(5):
+                raise AssertionError("reply was not released")
+            return identity.get()
+
+        runner = TelegramRunner(SimpleNamespace(respond=respond), {"offline": True})
+        self.addAsyncCleanup(runner.stop)
+        identity.set("first")
+        reply = asyncio.create_task(runner._assistant_response("سلام", 1))
+        try:
+            await asyncio.wait_for(started.wait(), 2)
+            self.assertEqual(await asyncio.wait_for(asyncio.to_thread(str, 12), 2), "12")
+        finally:
+            release.set()
+            result = await reply
+        self.assertEqual(result, "first")
+        await runner.stop()
+        self.assertIsNone(runner._answer_pool)
+        identity.set("second")
+        self.assertEqual(await runner._assistant_response("سلام", 2), "second")
+
     async def test_all_eight_default_workers_remain_parallel_with_transport_leases(self):
         # Isolate scheduling from SQLite/Windows filesystem latency. Persistence
         # and real SQL are covered by the inbox fixtures above.

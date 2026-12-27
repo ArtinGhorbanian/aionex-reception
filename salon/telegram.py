@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
+from functools import partial
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -36,6 +39,7 @@ class TelegramRunner:
         self._failed_deliveries = 0
         self._rate = {}
         self._max_concurrency = max_concurrency
+        self._answer_pool = None
         self._min_user_interval = 1.0
         self._chat_lanes = {}
         self._chat_registry = asyncio.Condition()
@@ -367,6 +371,9 @@ class TelegramRunner:
             if self._http:
                 await self._http.aclose()
                 self._http = None
+            if self._answer_pool is not None:
+                self._answer_pool.shutdown(wait=False)
+                self._answer_pool = None
             return self.status()
 
     async def _poll(self):
@@ -504,8 +511,14 @@ class TelegramRunner:
     async def _assistant_response(self, text, sender_id):
         # Cancellation of a polling task must not release the chat lock while
         # its worker thread is still mutating the customer's booking state.
-        work = asyncio.create_task(asyncio.to_thread(self.assistant.respond, text, f"telegram:{sender_id}",
-                                                    role="customer", telegram_id=sender_id))
+        # Blocking replies must leave the loop's shared executor free for
+        # receipts and handoffs, including on one- and two-core machines.
+        if self._answer_pool is None:
+            self._answer_pool = ThreadPoolExecutor(max_workers=self._max_concurrency,
+                                                   thread_name_prefix="telegram-answer")
+        respond = partial(self.assistant.respond, text, f"telegram:{sender_id}",
+                          role="customer", telegram_id=sender_id)
+        work = asyncio.get_running_loop().run_in_executor(self._answer_pool, copy_context().run, respond)
         try:
             return await asyncio.shield(work)
         except asyncio.CancelledError:
